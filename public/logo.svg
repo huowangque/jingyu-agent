@@ -1,0 +1,31 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="ocean" x1="80" y1="9" x2="152" y2="249" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6adeff"/><stop offset=".27" stop-color="#309fff"/><stop offset=".62" stop-color="#2275f7"/><stop offset="1" stop-color="#3448d9"/>
+    </linearGradient>
+    <linearGradient id="whale" x1="103" y1="60" x2="139" y2="193" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/><stop offset=".62" stop-color="#f6fdff"/><stop offset="1" stop-color="#caebff"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".85"/><stop offset=".32" stop-color="#fff" stop-opacity=".08"/><stop offset=".76" stop-color="#2048aa" stop-opacity=".08"/><stop offset="1" stop-color="#1e258d" stop-opacity=".48"/>
+    </linearGradient>
+    <path id="tile" d="M128 9C175 9 198 8 217 21Q234 32 241 53C248 74 247 97 247 128S248 182 241 203Q234 224 217 235C198 248 175 247 128 247S58 248 39 235Q22 224 15 203C8 182 9 159 9 128S8 74 15 53Q22 32 39 21C58 8 81 9 128 9Z"/>
+    <path id="body" d="M43 139C43 111 65 90 96 90C137 90 145 129 174 121C180 119 184 114 185 109C169 106 158 95 157 79Q156 73 162 73C175 73 187 78 194 88C200 76 209 69 222 66Q228 65 227 72C226 93 215 105 201 110C199 162 163 195 111 195C71 195 43 174 43 139Z"/>
+    <clipPath id="inside"><use href="#tile"/></clipPath>
+  </defs>
+  <use href="#tile" fill="#273a81" opacity=".18" y="3"/>
+  <use href="#tile" fill="url(#ocean)" stroke="#1a5bc2" stroke-opacity=".15" stroke-width="1.6"/>
+  <g clip-path="url(#inside)">
+    <path fill="white" opacity=".1" d="M0 80Q125 145 256 34V0H0Z"/>
+    <path fill="#383adb" opacity=".22" d="M-6 189C88 171 154 283 267 125V270H-6Z"/>
+    <path fill="#8fdfff" opacity=".16" d="M0 230C83 182 158 272 257 163V260H0Z"/>
+    <use href="#tile" fill="none" stroke="url(#edge)" stroke-width="6"/>
+  </g>
+  <use href="#body" fill="#123cb1" y="6" opacity=".32"/>
+  <use href="#body" fill="url(#whale)" stroke="white" stroke-width="1.5"/>
+  <path fill="#fff" d="M87 78C76 74 64 65 70 58C77 51 87 61 90 75Q91 79 87 78ZM101 74C100 57 109 40 120 45C133 52 118 68 105 76Q101 78 101 74Z"/>
+  <circle cx="81" cy="132" r="7.5" fill="#2551b8"/>
+  <circle cx="83.3" cy="129.4" r="2.1" fill="white"/>
+  <path fill="#6ebeff" d="M55 148Q77 165 112 158C119 157 120 161 116 165C101 180 69 178 55 148Z"/>
+  <path fill="#91caff" d="M141 143C154 150 157 164 149 176C144 183 129 177 129 169C130 164 140 159 141 143Z"/>
+</svg>

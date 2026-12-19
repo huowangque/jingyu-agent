@@ -1,0 +1,13 @@
+# Change the hostname and point your DNS record at this server.
+assistant.example.com {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+    request_body {
+        max_size 24MB
+    }
+    reverse_proxy 127.0.0.1:3981 {
+        flush_interval -1
+    }
+}

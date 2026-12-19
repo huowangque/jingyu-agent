@@ -1,0 +1,169 @@
+.usage-body {
+  font-variant-numeric: tabular-nums;
+  gap: 19px;
+}
+.meter-title h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.meter-title select {
+  padding: 6px 8px;
+  font-size: 0.86rem;
+  background: var(--field);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  width: auto;
+}
+.meter-title .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.meter-range {
+  position: relative;
+}
+.meter-range select {
+  appearance: none;
+  padding: 6px 25px 6px 11px;
+}
+.meter-range svg {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.meter-head,
+.meter-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.meter-head strong,
+.meter-split strong {
+  display: block;
+  color: var(--text);
+  font-size: 1.8rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.meter-head strong small {
+  font-weight: 400;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.meter-head > div:first-child strong {
+  color: var(--strong);
+}
+.meter-split > div {
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: var(--field);
+  display: grid;
+  gap: 3px;
+}
+.meter-split small {
+  font-size: 0.78rem;
+}
+.meter-split strong {
+  font-size: 1.14rem;
+}
+.meter-chart {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.meter-plot {
+  display: flex;
+  height: 87px;
+  gap: 2px;
+  align-items: stretch;
+  background: repeating-linear-gradient(to top, #f1f4f8, #f1f4f8 1px, transparent 1px, transparent 50%);
+  margin: 12px 0 7px;
+}
+.meter-plot button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+}
+.meter-plot button:hover,
+.meter-plot button:focus,
+.meter-plot button[aria-pressed='true'] {
+  background: #2c77eb0a;
+}
+.meter-plot button span {
+  width: 72%;
+  max-width: 24px;
+  min-height: 2px;
+}
+.meter-plot button span:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.meter-zero {
+  max-height: 2px;
+  background: var(--ice);
+}
+.meter-in,
+.meter-legend i {
+  background: #2786f2;
+}
+.meter-out,
+.meter-legend span:nth-child(2) i {
+  background: #8bd2f8;
+}
+.meter-legend {
+  display: flex;
+  gap: 14px;
+  min-height: 20px;
+  align-items: center;
+}
+.meter-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.meter-legend span:last-child {
+  margin-left: auto;
+}
+.meter-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.meter-lines .spread {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.meter-lines .spread strong {
+  color: var(--text);
+  font-weight: 500;
+}
+@media (max-width: 500px) {
+  .meter-split {
+    gap: 7px;
+  }
+  .meter-split > div {
+    padding: 10px;
+  }
+  .meter-head strong {
+    font-size: 1.54rem;
+  }
+  .usage-body .meter-title {
+    flex-direction: row;
+  }
+  .usage-body .meter-lines .spread {
+    flex-direction: row;
+  }
+}

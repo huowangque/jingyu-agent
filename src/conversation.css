@@ -1,0 +1,337 @@
+/* A single personal thread, including the first exchange. */
+.route-chat .workspace {
+  background: #fff;
+}
+.route-chat .topline {
+  height: 65px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  background: #fff;
+}
+.conversation-contact {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.conversation-contact button {
+  gap: 9px;
+  color: var(--text);
+  font-size: 1rem;
+  letter-spacing: 0.025em;
+  font-weight: 600;
+  line-height: 1;
+}
+.conversation-contact img {
+  width: 39px;
+  height: 33px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px #3775e21f);
+  transition: transform 0.2s;
+}
+.conversation-contact button:hover img {
+  transform: rotate(-7deg);
+}
+.conversation-contact i {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: block;
+  padding: 0;
+  background: #44be80;
+}
+.conversation-contact i.working {
+  background: #1881ef;
+  box-shadow: 0 0 0 3px #0d70ee15;
+}
+.conversation-contact i.offline {
+  background: #b5bac4;
+}
+.contact-menu {
+  position: relative;
+}
+.contact-menu > .icon-btn svg {
+  width: 23px;
+  height: 23px;
+}
+.contact-menu .popup {
+  left: auto;
+  right: 0;
+  min-width: 210px;
+}
+.route-chat .top-right {
+  gap: 4px;
+}
+.route-chat .top-right .icon-btn,
+.route-chat .top-left .icon-btn {
+  color: var(--muted);
+}
+.thread .messages,
+.discussion .messages {
+  overflow-anchor: none;
+}
+.route-chat .messages {
+  padding-block: 14px 18px;
+}
+.thread-width {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 100%;
+}
+.thread-width > * {
+  flex-shrink: 0;
+}
+.personal-note .assistant {
+  padding: 4px 0 12px;
+}
+.personal-note .message-col {
+  gap: 5px;
+}
+.thread-width .message {
+  gap: 10px;
+  padding: 6px 0 5px;
+}
+.message.assistant .markdown,
+.note-sentence {
+  border: 1px solid var(--line);
+  border-radius: 6px 19px 19px 19px;
+  padding: 10px 15px;
+  background: var(--field);
+  line-height: 1.7;
+  max-width: 100%;
+  width: fit-content;
+  color: var(--text);
+  font-size: 0.97rem;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.note-sentence + .note-sentence {
+  border-top-left-radius: 7px;
+}
+.note-sentence:first-child:not(:last-child) {
+  border-bottom-left-radius: 7px;
+  border-top-left-radius: 18px;
+}
+.message.assistant .markdown > *:first-child {
+  margin-top: 0;
+}
+.message.assistant .markdown > *:last-child {
+  margin-bottom: 0;
+}
+.thread-width .whale-icon {
+  height: 34px;
+  width: 34px;
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.message.assistant .message-col {
+  max-width: calc(100% - 44px);
+  gap: 6px;
+}
+.thread-width .user-bubble {
+  background: linear-gradient(165deg, #3090fc, #1477ec);
+  border-radius: 19px 19px 6px 19px;
+  padding: 10px 16px;
+}
+.thread-width .msg-actions {
+  min-height: 23px;
+}
+.thread-width .msg-actions .icon-btn {
+  height: 25px;
+  width: 27px;
+}
+.thread-width .msg-actions:empty {
+  display: none;
+}
+.thread-width .assistant .suggestion {
+  max-width: 100%;
+}
+.thread-width .time-gap {
+  font-size: 0.76rem;
+  line-height: 1.6;
+  color: var(--muted);
+  padding: 12px 0 16px;
+}
+.first-contact {
+  padding-bottom: 6px;
+}
+.note-actions {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  font-size: 0.85rem;
+  padding: 4px 6px;
+}
+.note-actions .text-button {
+  gap: 1px;
+}
+.thread .thread-input {
+  max-width: var(--wide);
+  padding: 0 0 max(22px, env(safe-area-inset-bottom));
+}
+.thread-input .compose-area .composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px 12px 10px 10px;
+  align-items: end;
+  gap: 10px;
+  border: 1px solid var(--line);
+  box-shadow:
+    0 2px 8px #1e32500a,
+    0 6px 19px #1a2d4806;
+  border-radius: 24px;
+}
+.thread-input .compose-area .composer:focus-within {
+  border-color: var(--accent-line);
+  box-shadow:
+    0 2px 8px #1e32500a,
+    0 0 0 2px #2b75ea08;
+}
+.thread-input .compose-area .composer.file-hover {
+  background: var(--field);
+  border-color: var(--accent-line);
+}
+.thread-input .file-list {
+  grid-column: 1/-1;
+  grid-row: 1;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 2px;
+}
+.thread-input .compose-area .composer textarea {
+  grid-column: 2;
+  grid-row: 2;
+  line-height: 24px;
+  min-height: 24px;
+  width: 100%;
+  font-size: 1rem;
+  letter-spacing: 0;
+  align-self: center;
+  max-height: min(192px, 28dvh);
+  padding: 0;
+}
+.thread-input .compose-actions {
+  display: contents;
+}
+.thread-input .tools-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.thread-input .tools-right {
+  grid-column: 3;
+  grid-row: 2;
+  gap: 5px;
+}
+.thread-input .composer:not(:has(.file-list)) {
+  row-gap: 0;
+}
+.thread-input .plus-menu {
+  display: flex;
+}
+.thread-input .tools-left .add-action {
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+  background: var(--field);
+}
+.thread-input .tools-left .add-action:hover {
+  background: var(--control);
+}
+.thread-input .tools-right .mic {
+  color: var(--muted);
+}
+.thread-input .tools-right .mic.recording {
+  color: #de4242;
+}
+.thread-input .plus-pop {
+  bottom: calc(100% + 15px);
+  max-height: calc(80dvh - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: 232px;
+}
+.thread-input .go-end {
+  top: -50px;
+}
+body:has(.app:is(.route-chat, .route-group)) > .toast {
+  bottom: max(100px, 14vh);
+}
+@media (max-width: 600px) {
+  .route-chat .topline {
+    height: 57px;
+  }
+  .conversation-contact {
+    gap: 6px;
+  }
+  .conversation-contact img {
+    height: 28px;
+    width: 34px;
+  }
+  .conversation-contact button {
+    font-size: 0.95rem;
+    gap: 7px;
+  }
+  .conversation-contact i {
+    height: 6px;
+    width: 6px;
+  }
+  .route-chat .top-right {
+    gap: 0;
+  }
+  .route-chat .top-right .icon-btn {
+    width: 32px;
+  }
+  .route-chat .offline {
+    font-size: 0;
+    gap: 0;
+    padding: 3px;
+  }
+  .thread-width .message {
+    gap: 7px;
+  }
+  .thread-width .whale-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .message.assistant .message-col {
+    max-width: calc(100% - 36px);
+  }
+  .message.assistant .markdown,
+  .note-sentence,
+  .thread-width .user-bubble {
+    padding: 9px 13px;
+    line-height: 1.65;
+    font-size: 0.96rem;
+  }
+  .thread .thread-input {
+    width: calc(100% - 26px);
+    padding: 0 0 max(14px, env(safe-area-inset-bottom));
+  }
+  .thread-input .compose-area .composer {
+    padding: 8px;
+    column-gap: 8px;
+  }
+  .thread-input .tools-right {
+    gap: 1px;
+  }
+  .route-chat .messages {
+    padding-block: 10px 13px;
+  }
+}
+@media (hover: hover) {
+  /* Leave the controls in the tab order and between the two bubbles.
+     They fade in without increasing the height of the conversation. */
+  .thread-width .msg-actions:not(:has(.bare)) {
+    opacity: 0;
+    margin-block: -4px -12px;
+    position: relative;
+  }
+  .thread-width .message:is(:hover, :focus-within) .msg-actions {
+    opacity: 1;
+  }
+}

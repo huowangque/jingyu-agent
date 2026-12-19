@@ -1,0 +1,334 @@
+.cn-panel,
+.cn-route,
+.mcp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+.cn-tools,
+.cn-cats,
+.cn-search,
+.cn-visit,
+.cn-presets,
+.cn-item,
+.cn-tips,
+.cn-feeds button,
+.cn-events label {
+  display: flex;
+  align-items: center;
+}
+.cn-tools,
+.cn-visit {
+  gap: 10px;
+  justify-content: space-between;
+}
+.cn-cats {
+  gap: 4px;
+  overflow: auto;
+  max-width: 100%;
+  padding: 3px;
+}
+.cn-cats button,
+.mcp-filters button {
+  padding: 7px 12px;
+  font-size: 0.87rem;
+  color: var(--muted);
+  flex-shrink: 0;
+  border-radius: 9px;
+}
+.cn-cats button:hover,
+.mcp-filters button:hover {
+  background: var(--control);
+}
+.cn-cats button[aria-pressed='true'],
+.mcp-filters button[aria-pressed='true'] {
+  background: var(--ice);
+  color: var(--strong);
+  font-weight: 550;
+}
+.cn-search {
+  background: white;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  gap: 7px;
+  border-radius: 11px;
+  color: var(--caption);
+  min-width: 0;
+}
+.cn-search:focus-within {
+  outline: 2px solid #478ffa38;
+  border-color: var(--accent-line);
+}
+.cn-search input,
+.cn-search input:focus {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  outline: 0;
+  box-shadow: none;
+  min-width: 0;
+  padding: 10px 0;
+  width: 100%;
+  font-size: 0.88rem;
+}
+.cn-tools .cn-search {
+  width: 194px;
+}
+.cn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.cn-service {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 14px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  gap: 11px;
+}
+.cn-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  color: var(--secondary);
+  background: var(--field);
+  color: color-mix(in srgb, var(--cn-hue) 80%, #22242d);
+  background: color-mix(in srgb, var(--cn-hue) 9%, white);
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+.cn-emblem svg {
+  width: 54%;
+  height: 54%;
+}
+.cn-service > span:nth-child(2) {
+  display: grid;
+  gap: 5px;
+}
+.cn-service strong {
+  font-size: 0.94rem;
+}
+.cn-service small,
+.cn-service > svg,
+.cn-tips > span,
+.cn-empty,
+.cn-visit span,
+.cn-events small {
+  color: var(--muted);
+}
+.cn-service small {
+  font-size: 0.77rem;
+  line-height: 1.5;
+}
+.cn-service:hover,
+.cn-item:hover {
+  border-color: var(--accent-line);
+  background: var(--control);
+}
+.cn-tips {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 18px 1px;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  font-size: 0.855rem;
+}
+.cn-tips > span {
+  width: 100%;
+}
+.cn-tips button {
+  font-size: 0.84rem;
+  padding: 7px 0;
+  color: var(--secondary);
+  text-align: left;
+}
+.cn-empty {
+  padding: 36px 3px;
+  text-align: center;
+}
+.cn-route .field {
+  margin: 0;
+  min-width: 0;
+}
+.cn-route select,
+.cn-route input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+}
+.cn-pair,
+.cn-feeds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cn-feeds button,
+.cn-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 0.92rem;
+  padding: 12px 14px;
+  gap: 8px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.cn-feeds button[aria-pressed='true'] {
+  background: var(--field);
+  border-color: var(--accent-line);
+  color: var(--strong);
+}
+.cn-feeds button > * {
+  height: 18px;
+  width: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.cn-feeds button > svg {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+  padding: 2px;
+}
+.cn-visit {
+  background: var(--bg, #f6f9fd);
+  border-radius: 11px;
+  font-size: 0.87rem;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.cn-visit a,
+.domestic-link a,
+.mcp-settings a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--strong);
+}
+.cn-item svg {
+  width: 18px;
+  height: 18px;
+}
+.cn-item svg:last-child {
+  margin-left: auto;
+}
+.cn-presets {
+  gap: 15px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.cn-presets label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+.cn-events label {
+  gap: 10px;
+  font-size: 0.9rem;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.cn-events label small {
+  display: block;
+  white-space: pre-wrap;
+}
+.cn-upload {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cn-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cn-upload svg {
+  width: 16px;
+  height: 16px;
+}
+.cn-error {
+  background: #fff3ef;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  padding: 10px 12px;
+  color: #b34830;
+}
+.domestic-link a {
+  font-size: 0.85rem;
+  padding: 6px 5px;
+}
+.domestic-dialog .dialog-body {
+  gap: 16px;
+}
+@media (max-width: 1160px) {
+  .cn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 730px) {
+  .cn-tools {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .cn-tools .cn-search {
+    width: auto;
+  }
+  .cn-cats {
+    gap: 2px;
+    padding: 0;
+  }
+  .cn-cats button {
+    padding: 7px 9px;
+  }
+  .cn-grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .cn-service {
+    padding: 12px 8px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .cn-feeds button {
+    padding: 11px 7px;
+    font-size: 0.86rem;
+  }
+  .apps-tabs button {
+    white-space: nowrap;
+    padding: 9px 7px !important;
+    gap: 4px;
+  }
+  .apps-tabs button svg {
+    width: 15px;
+  }
+  .apps-page .page-head {
+    flex-wrap: wrap;
+  }
+  .cn-panel .cn-emblem {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 410px) {
+  .cn-pair {
+    grid-template-columns: 1fr;
+  }
+  .apps-tabs button svg {
+    display: none;
+  }
+}
