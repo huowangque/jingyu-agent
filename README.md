@@ -12,7 +12,15 @@
 | :---: | :---: |
 | ![小鲸工作状态实机截图](docs/media/Jingyu-Status.png) | ![日程与待办实机截图](docs/media/Jingyu-Schedule.png) |
 
-更多宣传视觉见 [Jingyu-Weekend.png](docs/media/Jingyu-Weekend.png)。预编译安装包与宣传片请前往 [Releases](https://github.com/huowangque/jingyu-agent/releases) 获取。
+更多宣传视觉见 [Jingyu-Weekend.png](docs/media/Jingyu-Weekend.png)。预编译安装包请前往 [Releases](https://github.com/huowangque/jingyu-agent/releases) 获取。
+
+### 宣传片 · 《一个人的周末市集》
+
+| 版本 | 规格 | 文件 |
+| --- | --- | --- |
+| 横版正片 | 42 秒 · 1920 × 1080 | [Jingyu-Film.mp4](docs/media/Jingyu-Film.mp4) |
+| 竖版正片 | 42 秒 · 1080 × 1920 | [Jingyu-Film-Vertical.mp4](docs/media/Jingyu-Film-Vertical.mp4) |
+| 竖版短片 | 15 秒 · 1080 × 1920 | [Jingyu-Teaser.mp4](docs/media/Jingyu-Teaser.mp4) |
 
 ## 助理团队与升级
 
