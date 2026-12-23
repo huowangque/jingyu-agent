@@ -1,0 +1,40 @@
+{
+  "name": "omnicore-agent",
+  "version": "2.0.0",
+  "description": "灵核 · OmniCore 多模型自主 Agent 工作台",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "start": "python run.py --mode server --no-auth",
+    "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run build && pytest tests_py",
+    "test:e2e": "node tests/e2e.cjs && node tests/e2e.cjs mobile",
+    "format": "prettier --write src tests *.ts *.json !package-lock.json"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "lucide-react": "^0.577.0",
+    "pdfjs-dist": "^5.7.284",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.13"
+  }
+}

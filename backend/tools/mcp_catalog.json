@@ -1,0 +1,5085 @@
+{
+ "updatedAt": "2026-11-05",
+ "categories": [
+  {
+   "id": "life",
+   "name": "出行和生活"
+  },
+  {
+   "id": "office",
+   "name": "办公和协作"
+  },
+  {
+   "id": "notes",
+   "name": "笔记、阅读和网盘"
+  },
+  {
+   "id": "search",
+   "name": "搜索、内容和企业数据"
+  },
+  {
+   "id": "design",
+   "name": "设计和创作"
+  },
+  {
+   "id": "finance",
+   "name": "支付和金融"
+  },
+  {
+   "id": "cloud",
+   "name": "云和开发"
+  }
+ ],
+ "services": [
+  {
+   "id": "amap",
+   "category": "life",
+   "name": "高德地图",
+   "nameEn": "AMap",
+   "summary": "地点与天气查询、路线规划、地图生成和地图开发。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://developer.amap.com/api/mcp-server/summary",
+   "color": "#1677FF",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "导航",
+    "找附近",
+    "怎么走",
+    "查天气",
+    "地点标记",
+    "地铁"
+   ],
+   "aliases": [
+    "高德"
+   ],
+   "requirements": "查地点和路线可先接 MCP：需要高德开放平台账号和申请的 Key；配额、使用范围与费用以控制台为准。地图 GUI CLI 与 JS API Skill 是另一条地图开发路径，不必全部安装。",
+   "cost": "高德开放平台基础服务按用途和开发者类型提供月配额，超额需购买；企业商业用途须购买技术服务许可。基础 LBS 和基础搜索服务列价为 30 元/万次（可能适用折扣）；MCP 是否另收调用费，接入页未说明。",
+   "steps": [
+    {
+     "text": "按 MCP 快速接入文档注册开发者、创建应用并申请 Key，由你在本地填写。",
+     "url": "https://developer.amap.com/api/mcp-server/gettingstarted"
+    },
+    {
+     "text": "让 Agent 使用下方 Streamable HTTP 配置，保留完整 URL 并替换 Key；客户端不支持该协议时先查客户端官方配置方式。",
+     "url": "https://developer.amap.com/api/mcp-server/gettingstarted"
+    },
+    {
+     "text": "只有需要地图可视化时再选地图 GUI CLI：它另需 Web端(JS API) Key 和安全密钥，设置 AMAP_KEY、AMAP_SECURITY_KEY 后启动；不要把两条路线的密钥要求混用。",
+     "url": "https://developer.amap.com/api/cli/map-cli/install"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.amap.com/mcp?key=<你的高德Key>",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "baidu-map",
+   "category": "life",
+   "name": "百度地图",
+   "nameEn": "Baidu Maps",
+   "summary": "地点检索、地理编码与路线规划。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://lbs.baidu.com/docs/ai?title=mcpserver/base",
+   "color": "#3385FF",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "导航",
+    "查地址",
+    "查坐标",
+    "规划路线",
+    "附近商家"
+   ],
+   "aliases": [
+    "百度地图"
+   ],
+   "requirements": "需要百度地图开放平台账号和服务器端 API 密钥 AK；配额与商用授权按账号实际规则核对。",
+   "cost": "官方说明认证开发者的基础服务有每日免费额度，高级服务需付费申请；商业使用另有授权要求，具体配额按账号和服务核对。",
+   "steps": [
+    {
+     "text": "在开放平台注册、创建服务器端 AK，按下方 HTTP 配置在本地填入 AK。",
+     "url": "https://lbs.baidu.com/docs/ai?title=mcpserver%2Fquickstart"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.map.baidu.com/mcp?ak=<你的百度地图AK>",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "tencent-map",
+   "category": "life",
+   "name": "腾讯地图",
+   "nameEn": "Tencent Maps",
+   "summary": "地点搜索、路线规划与位置服务。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://lbs.qq.com/service/MCPServer/MCPServerGuide/overview",
+   "color": "#2B7FFF",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "导航",
+    "公交路线",
+    "驾车路线",
+    "找地点",
+    "坐标转换"
+   ],
+   "aliases": [
+    "腾讯位置服务"
+   ],
+   "requirements": "需要腾讯位置服务账号，创建 Key 并开通 WebServiceAPI 与相应调用配额。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按腾讯位置服务指南创建 Key，选择 Streamable HTTP 地址并在本地填写。",
+     "url": "https://lbs.qq.com/service/MCPServer/MCPServerGuide/userGuide"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "Streamable HTTP",
+     "note": "Streamable HTTP；需要启用 WebService API 的位置服务 Key",
+     "url": "https://mcp.map.qq.com/mcp?key=<你的腾讯位置服务Key>&format=0",
+     "transport": "http"
+    },
+    {
+     "label": "SSE",
+     "note": "SSE 传输；需要启用 WebService API 的位置服务 Key，Codex 远程配置不支持 SSE",
+     "url": "https://mcp.map.qq.com/sse?key=<你的腾讯位置服务Key>",
+     "transport": "sse"
+    }
+   ]
+  },
+  {
+   "id": "didi",
+   "category": "life",
+   "name": "滴滴",
+   "nameEn": "DiDi",
+   "summary": "叫车、估价与行程查询。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://mcp.didichuxing.com/",
+   "color": "#FF7A00",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "打车",
+    "网约车",
+    "叫出租车",
+    "预估车费",
+    "查行程"
+   ],
+   "aliases": [
+    "滴滴出行",
+    "打车",
+    "网约车",
+    "叫车",
+    "预估车费",
+    "车费预估"
+   ],
+   "requirements": "需已有滴滴个人账号并激活 MCP Key。Beta 跳端与 Pro 直接创建订单能力不同；生产地址会产生真实订单和费用。",
+   "cost": "生产环境产生真实订单和行程费用，可先查询预估价；调试环境为模拟数据。官方接入文档未说明 MCP 调用费用。",
+   "steps": [
+    {
+     "text": "在官方控制台用已注册账号登录并激活个人 MCP Key。",
+     "url": "https://mcp.didichuxing.com/api"
+    },
+    {
+     "text": "按下方 HTTP 地址配置客户端；从工具列表确认账号可用版本与能力。",
+     "url": "https://mcp.didichuxing.com/api"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "调试",
+     "note": "模拟数据，不产生真实订单；URL 填入 MCP Key",
+     "url": "https://mcp.didichuxing.com/mcp-servers-sandbox?key=<你的滴滴MCPKey>",
+     "transport": "http"
+    },
+    {
+     "label": "生产",
+     "note": "真实打车订单及费用；URL 填入 MCP Key",
+     "url": "https://mcp.didichuxing.com/mcp-servers?key=<你的滴滴MCPKey>",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "meituan",
+   "category": "life",
+   "name": "美团",
+   "nameEn": "Meituan",
+   "summary": "商家订单、团购核销、商品与库存管理及经营数据查询。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://developer.meituan.com/ai-hub/mcp-list",
+   "color": "#FFC300",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "团购核销",
+    "商家订单",
+    "管库存",
+    "查营业额",
+    "商品上架",
+    "商家退款"
+   ],
+   "requirements": "本条是商家、服务商和开发者业务接入，不能直接当作个人美团外卖点单。个人开发者需实名认证；商家数据还需相应业务开通和授权。官网的免费接入说明不代表所有业务及订单免费。",
+   "cost": "官网对个人开发者写明实名认证后免费接入 MCP/Skills；这不代表商家业务、订单或其他服务免费。",
+   "steps": [
+    {
+     "text": "先确认你是个人开发者、商家还是服务商，按官网选择对应身份并完成实名认证或入驻。",
+     "url": "https://developer.meituan.com/"
+    },
+    {
+     "text": "在 AI Hub 按目标业务选具体 MCP 或 Skill，核对权限并从官方控制台取得配置；没有适用能力就停止，不编造通用端点或 CLI 命令。",
+     "url": "https://developer.meituan.com/ai-hub/mcp-list"
+    },
+    {
+     "text": "官方 Skill 详情提供 mt-tech CLI 安装命令。按所选业务在本地配置 developerId、signKey 及需要时的 appAuthToken，并取得业务授权；支付类 Skill 面向商家业务，不等于个人美团点外卖。",
+     "url": "https://developer.meituan.com/ai-hub/skill-list/detail/44"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "taobao",
+   "category": "life",
+   "name": "淘宝",
+   "nameEn": "Taobao",
+   "summary": "商品搜索与购物，需安装桌面客户端。",
+   "types": [
+    "skill",
+    "mcp"
+   ],
+   "url": "https://tblifecdn.taobao.com/taobaopc/skills/taobao-native/SKILL.md",
+   "color": "#FF5000",
+   "risk": "payment",
+   "access": [
+    "desktop-app",
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "买东西",
+    "网购",
+    "找商品",
+    "比价格",
+    "购物"
+   ],
+   "requirements": "需安装并登录淘宝桌面客户端，接入其本地 taobao-native MCP；官方 Skill 还使用 mcporter。不是无需客户端的远程购物服务。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "安装官方桌面客户端并在本地登录，然后按官方说明启用其 MCP。",
+     "url": "https://tblifecdn.taobao.com/taobaopc/skills/taobao-native/SKILL.md"
+    },
+    {
+     "text": "加载官方 Skill；按文档确认 mcporter 可运行，并查看 mcporter list taobao-native --schema。",
+     "url": "https://tblifecdn.taobao.com/taobaopc/skills/taobao-native/SKILL.md"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "mcdonalds-cn",
+   "category": "life",
+   "name": "麦当劳中国",
+   "nameEn": "McDonald's China",
+   "summary": "点餐、门店与优惠查询。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://open.mcd.cn/mcp/doc",
+   "color": "#DA291C",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "点汉堡",
+    "点餐",
+    "附近餐厅",
+    "领优惠",
+    "麦门"
+   ],
+   "aliases": [
+    "麦当劳",
+    "麦麦"
+   ],
+   "requirements": "需麦当劳会员账号并在 MCP 控制台激活 Token；创建订单会产生真实餐品订单，支付另行确认。",
+   "cost": "点餐会产生商品及可能的配送费用，价格按订单计算；MCP 调用费用官方接入说明未说明。",
+   "steps": [
+    {
+     "text": "在官方 MCP 首页登录，按接入指南激活本人 Token。",
+     "url": "https://open.mcd.cn/mcp/doc"
+    },
+    {
+     "text": "按下方 HTTP 配置填 Authorization Bearer Token。",
+     "url": "https://open.mcd.cn/mcp/doc"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.mcd.cn",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的麦当劳MCPToken>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "luckin",
+   "category": "life",
+   "name": "瑞幸",
+   "nameEn": "Luckin Coffee",
+   "summary": "咖啡点单与门店查询。",
+   "types": [
+    "mcp",
+    "cli",
+    "skill"
+   ],
+   "url": "https://open.lkcoffee.com/docs",
+   "color": "#1F3FAF",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "点咖啡",
+    "买咖啡",
+    "找咖啡店",
+    "咖啡外送",
+    "查门店",
+    "拿铁"
+   ],
+   "aliases": [
+    "瑞幸咖啡"
+   ],
+   "requirements": "需在瑞幸 AI 开放平台登录并取得 Token；下单会创建真实咖啡订单，返回支付链接不等于尚未下单。",
+   "cost": "下单会创建真实咖啡订单；具体商品费用以订单为准。MCP 调用费用尚未核实，官方页面当前无法读取。",
+   "steps": [
+    {
+     "text": "在官方平台登录并按 MCP 指引取得本人 Token。",
+     "url": "https://open.lkcoffee.com/docs"
+    },
+    {
+     "text": "依所选客户端配置官方 MCP，或按官网选择 CLI/Skill；在本地保管凭据。",
+     "url": "https://open.lkcoffee.com/docs"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://gwmcp.lkcoffee.com/order/user/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的瑞幸Token>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fliggy",
+   "category": "life",
+   "name": "飞猪",
+   "nameEn": "Fliggy",
+   "summary": "机票、酒店和景点搜索，返回价格与预订跳转链接。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://github.com/alibaba-flyai/flyai-skill",
+   "color": "#FF8A00",
+   "risk": "read",
+   "access": [
+    "free"
+   ],
+   "status": "verified",
+   "keywords": [
+    "订机票",
+    "查酒店",
+    "景点门票",
+    "旅行比价",
+    "航班价格"
+   ],
+   "requirements": "现有 Skill/CLI 可进行搜索并返回预订跳转链接；体验可不填 Key，正式 Key 用于更充足及稳定的调用。推广者入驻是另外的账号及协议流程。",
+   "cost": "Skill 无需 Key 可开始使用；官方 README 未说明免费额度或付费单价，正式 Key 带来增强结果。预订链接对应商品费用另计。",
+   "steps": [
+    {
+     "text": "按飞猪官网快速开始安装 Skill；CLI 如已安装无需重复安装。",
+     "url": "https://flyai.open.fliggy.com/docs/quickstart"
+    },
+    {
+     "text": "需要正式 Key 时在官方控制台申请，并用 flyai config set FLYAI_API_KEY 在本地配置。",
+     "url": "https://flyai.open.fliggy.com/"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "ly-tmc",
+   "category": "life",
+   "name": "同程商旅",
+   "nameEn": "Tongcheng Shanglv",
+   "summary": "企业差旅资源查询、差旅政策校验与方案推荐。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://tmc.ly.com/zh/resources/updates/open-mcp-skills-cli",
+   "color": "#00A0E9",
+   "risk": "read",
+   "access": [
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "出差",
+    "企业差旅",
+    "差旅报销政策",
+    "行程推荐"
+   ],
+   "requirements": "面向企业客户、开发者和生态伙伴；接入方案、企业账户权限及费用需向同程商旅确认，公开公告未给出通用安装配置。",
+   "steps": [
+    {
+     "text": "查看官方开放能力公告，确定需要 MCP、Skill 或 CLI 及要接入的企业系统。",
+     "url": "https://tmc.ly.com/zh/resources/updates/open-mcp-skills-cli"
+    },
+    {
+     "text": "在公告页面选择“联系我们”或填写企业咨询表，向同程商旅确认开通、授权、配置和费用，再按其提供的具体方案接入。",
+     "url": "https://tmc.ly.com/zh/resources/updates/open-mcp-skills-cli"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "feishu",
+   "category": "office",
+   "name": "飞书",
+   "nameEn": "Feishu",
+   "summary": "消息、文档、日历与多维表格。",
+   "types": [
+    "mcp",
+    "cli",
+    "skill"
+   ],
+   "url": "https://github.com/larksuite/cli",
+   "color": "#3370FF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "日程",
+    "发群消息",
+    "飞书文档",
+    "建多维表格",
+    "查日历",
+    "发通知"
+   ],
+   "requirements": "官方 CLI 提供应用配置和用户 OAuth 授权流程，需要 Node.js/npm、飞书账号及相应应用和资源权限。普通成员能否独立创建应用、哪些权限需要管理员审批及企业版要求，所引 CLI 说明中官方未说明，不能仅凭个人登录认定组织已批准。远程 MCP 是另一条路线，官方个人指南仍标内测。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 CLI 安装说明安装；在当前环境运行 lark-cli config init --new，把生成的配置链接交给你在浏览器完成应用设置。",
+     "url": "https://github.com/larksuite/cli#quick-start-ai-agent"
+    },
+    {
+     "text": "运行 lark-cli auth login --recommend，由你在浏览器授权。已有应用时复用现有配置，不覆盖其他账号；按实际任务选择所需权限。",
+     "url": "https://github.com/larksuite/cli#authentication"
+    },
+    {
+     "text": "保存会议纪要时先使用官方 lark-doc Skill；已有完整 Markdown 可按创建指引导入，创作新文档先按其工作流整理内容，确认目标文件夹与文档权限。",
+     "url": "https://github.com/larksuite/cli/blob/main/skills/lark-doc/references/lark-doc-create.md"
+    },
+    {
+     "text": "创建后使用返回的文档 URL 或 ID，按官方 fetch 指引回读并核对标题和正文；不要只凭命令退出成功就宣称已保存。",
+     "url": "https://github.com/larksuite/cli/blob/main/skills/lark-doc/references/lark-doc-fetch.md"
+    },
+    {
+     "text": "如果明确要用远程 MCP，先查看个人调用指南与开放范围；具体配置以本人在官方平台取得的内容为准，不把 CLI 安装命令当成 MCP 端点。",
+     "url": "https://open.feishu.cn/document/mcp_open_tools/end-user-call-remote-mcp-server?lang=zh-CN"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "dingtalk",
+   "category": "office",
+   "name": "钉钉",
+   "nameEn": "DingTalk",
+   "summary": "消息、文档、表格、日志、日历与待办的查询和操作。",
+   "types": [
+    "mcp",
+    "cli"
+   ],
+   "url": "https://open.dingtalk.com/document/ai-dev/dingtalk-server-api-mcp-overview",
+   "color": "#0089FF",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "日程",
+    "写会议纪要",
+    "发工作消息",
+    "查待办",
+    "填日志",
+    "写周报"
+   ],
+   "requirements": "官方企业应用 MCP 需要钉钉企业管理员或子管理员申请接口权限，普通成员需管理员协助准备企业内部应用、AppKey、AppSecret 和对应权限后使用；不能只凭个人登录接入。需 Node.js >= 16。CLI 的普通成员独立开通条件及企业版、费用要求，所引官方说明未说明。 下方摘录仅证明通讯录敏感权限的角色限制，其他接口以各自权限说明为准。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "使用企业应用 MCP 时，请管理员创建企业内部应用、取得 AppKey/AppSecret 并开通所需接口权限；按官方 npx 配置接入。示例 ACTIVE_PROFILES=ALL 覆盖全部模块，实际接入按高级配置缩小为任务所需模块。",
+     "url": "https://open.dingtalk.com/document/ai-dev/second-level-node-1"
+    },
+    {
+     "text": "在钉钉开放平台能力中心了解所需 MCP 服务及工具范围。",
+     "url": "https://open.dingtalk.com/group"
+    },
+    {
+     "text": "参照钉钉官方 DWS 指南安装并登录；运行 dws mcp published tools，查看当前身份可用的已发布工具与输入格式。",
+     "url": "https://open.dingtalk.com/dingtalk-dev/wiki"
+    },
+    {
+     "text": "按实际发布的工具契约选择目标与参数，从只读工具开始；使用具体客户端连接时按相应服务页面说明完成授权。",
+     "url": "https://open.dingtalk.com/dingtalk-dev/wiki"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "wecom",
+   "category": "office",
+   "name": "企业微信",
+   "nameEn": "WeCom",
+   "summary": "企业消息、通讯录与办公应用。",
+   "types": [
+    "cli",
+    "mcp",
+    "skill"
+   ],
+   "url": "https://work.weixin.qq.com/nl/index/aicli",
+   "color": "#2A8EF4",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "企业群消息",
+    "查同事",
+    "企业通讯录",
+    "办公应用",
+    "发通知",
+    "推送"
+   ],
+   "aliases": [
+    "企微"
+   ],
+   "requirements": "需企业微信账号及 Node.js >= 18；官方 Skill 会检查 CLI 并引导凭证配置。普通成员能否自行启用、哪些能力需管理员开通及企业版要求，所引官方安装说明中官方未说明，接入前须按所在企业策略核实。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方仓库安装所选企业微信 Skill 或 CLI，按首次使用引导配置凭证。",
+     "url": "https://github.com/WecomTeam/wecom-unified"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-docs",
+   "category": "office",
+   "name": "腾讯文档",
+   "nameEn": "Tencent Docs",
+   "summary": "在线文档与表格的读取和编辑。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://docs.qq.com/open/document/mcp/",
+   "color": "#1E6FFF",
+   "risk": "write",
+   "access": [
+    "account",
+    "free"
+   ],
+   "status": "verified",
+   "keywords": [
+    "在线表格",
+    "共享文档",
+    "协同编辑",
+    "读表格",
+    "写文档"
+   ],
+   "aliases": [
+    "腾讯文档"
+   ],
+   "requirements": "官方提供 QQ/微信登录后操作本人账号数据的授权路径，免费用户 2000 次/天、超级会员 20000 次/天、超级会员 Plus 40000 次/天。普通成员在企业内能否自行启用、管理员开通范围及企业版要求，所引说明中官方未说明；个人会员额度不能用于推断企业权限。",
+   "steps": [
+    {
+     "text": "阅读官方 MCP 概述和服务使用须知，确认账号和调用频率限制。",
+     "url": "https://docs.qq.com/open/document/mcp/"
+    },
+    {
+     "text": "打开官方 MCP 使用指南，按所用客户端的说明添加服务，并登录 QQ 或微信授权要访问的腾讯文档账号。",
+     "url": "https://docs.qq.com/aio/p/scscyt11f44r7mn?p=zUl82NjI94qGab1NeQghFDF&nlc=1"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-meeting",
+   "category": "office",
+   "name": "腾讯会议",
+   "nameEn": "Tencent Meeting",
+   "summary": "预约和管理会议，读取参会信息、录制、转写与纪要。",
+   "types": [
+    "mcp",
+    "cli",
+    "skill"
+   ],
+   "url": "https://cloud.tencent.com/document/product/1095/133826",
+   "color": "#006EFF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "开会",
+    "安排会议",
+    "视频会议",
+    "查参会人",
+    "会议录音",
+    "整理纪要"
+   ],
+   "requirements": "官方 CLI 通过本人腾讯会议账号 OAuth2 授权，以用户身份在授权范围内操作。普通成员能否绕过组织审批自行启用、管理员开通范围及企业版要求，所引 README 中官方未说明；会议、录制能力和套餐仍按账号核实，并遵守所在企业管理要求。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 npm 命令安装 tmeet，运行 tmeet auth login 完成本机授权。",
+     "url": "https://github.com/TencentCloud/tencentmeeting-cli"
+    },
+    {
+     "text": "如需 Skill，按官方仓库安装并重载 Agent；已有 CLI 无需重复配置其他接入。",
+     "url": "https://github.com/TencentCloud/tencentmeeting-cli"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "wps",
+   "category": "office",
+   "name": "WPS",
+   "nameEn": "WPS",
+   "summary": "通过 WPS 365 API 查询和操作企业文档及协作数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://open.wps.cn/documents/app-integration-dev/mcp-server/introduction",
+   "color": "#D9312B",
+   "risk": "write",
+   "access": [
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "企业文档",
+    "办公协作",
+    "企业日历",
+    "建日程",
+    "查文件"
+   ],
+   "requirements": "面向 WPS 365 企业；需申请 MCP 试用、创建企业自建应用、申请目标工具权限并取得用户访问凭证。普通成员是否能独立申请、所需管理员角色及企业版档位，所引官方文档未说明，不能默认已获企业开通。通用价格官方未说明。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在官方 MCP 简介中打开试用申请表，向 WPS 申请企业 MCP 权限。",
+     "url": "https://open.wps.cn/documents/app-integration-dev/mcp-server/introduction"
+    },
+    {
+     "text": "按对接指南创建企业自建应用，在应用详情的权限管理申请目标工具所需权限，并按用户授权流程取得 access token；文档要求关闭接口签名。",
+     "url": "https://open.wps.cn/documents/app-integration-dev/mcp-server/use-guide"
+    },
+    {
+     "text": "下方配置采用官方日历 MCP 2.0 示例；在请求头填用户 access token。其他工具需按工具列表换端点，不是通用文档服务地址。",
+     "url": "https://open.wps.cn/documents/app-integration-dev/mcp-server/use-guide"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://openapi.wps.cn/mcp/v2/kso-calendar/message",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的WPS用户AccessToken>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "kdocs",
+   "category": "office",
+   "name": "金山文档",
+   "nameEn": "KDocs",
+   "summary": "搜索、读取和整理云文档，生成文档内容。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://mp.weixin.qq.com/s/7-u1JnWMiChmjiSFu-zlaA",
+   "color": "#2C6BFF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "找云文档",
+    "整理文档",
+    "生成文稿",
+    "读共享文件"
+   ],
+   "requirements": "官方文章提供登录金山文档后本人确认授权、获取专属 Token 和安装指令的路径。普通成员在企业空间能否独立启用、哪些能力需管理员开通及企业版要求，官方未说明。Token 只在本地配置，文档操作仍受账号实际权限约束。",
+   "steps": [
+    {
+     "text": "登录金山文档，在右上角更多菜单中选择「龙虾专属入口」。",
+     "url": "https://www.kdocs.cn/latest"
+    },
+    {
+     "text": "按官方页面的授权提示复制安装指令，交给 Agent 使用。",
+     "url": "https://www.kdocs.cn/latest"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "yuque",
+   "category": "office",
+   "name": "语雀",
+   "nameEn": "Yuque",
+   "summary": "知识库与文档的读写。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/yuque/yuque-mcp-server",
+   "color": "#00B96B",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "知识库",
+    "写文章",
+    "找文档",
+    "整理团队资料"
+   ],
+   "requirements": "需 Node.js 及个人或团队语雀 API Token；空间绑定的团队 Token 还需配置 host，工具权限等于 Token 权限。普通成员是否可自行创建对应 Token、管理员审批范围及企业版要求，所引官方 README 未说明；费用按账号核实。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在语雀开发者设置创建 Token；团队空间账号同时确认所属 host。",
+     "url": "https://github.com/yuque/yuque-mcp-server"
+    },
+    {
+     "text": "按官方 README 的客户端方式安装，或使用下方 npx 配置；在本地填写 Token。",
+     "url": "https://github.com/yuque/yuque-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "qq-mail",
+   "category": "office",
+   "name": "Agently Mail（QQ 邮箱团队）",
+   "nameEn": "Agently Mail (QQ Mail Team)",
+   "summary": "专供 Agent 的邮箱，支持邮件收发、搜索、整理和附件操作。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://github.com/Tencent/AgentlyMail",
+   "color": "#F5A623",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "发邮件",
+    "收邮件",
+    "查附件",
+    "邮件搜索",
+    "邮箱整理"
+   ],
+   "requirements": "需安装 Agently CLI 并完成本人邮箱授权，这是 Agent 专用邮箱服务。普通成员在企业环境能否自行接入、管理员审批范围及企业版要求，所引官方 README 未说明。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 npm 命令安装 CLI，运行 agently-cli auth login 完成本地授权。",
+     "url": "https://github.com/Tencent/AgentlyMail"
+    },
+    {
+     "text": "按仓库说明安装 Skill，重载 Agent。",
+     "url": "https://github.com/Tencent/AgentlyMail"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "weread",
+   "category": "notes",
+   "name": "微信读书",
+   "nameEn": "WeRead",
+   "summary": "书架、笔记与划线。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://weread.qq.com/r/weread-skills",
+   "color": "#3E87F5",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "读书笔记",
+    "阅读划线",
+    "找书",
+    "我的书架"
+   ],
+   "requirements": "需要微信读书账号及绑定本人身份的 API Key；Agent 需支持 Skill。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方仓库安装 Skill，在微信读书官方入口取得 Key 并在本地设置 WEREAD_API_KEY。",
+     "url": "https://github.com/Tencent/WeChatReading"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "ima",
+   "category": "notes",
+   "name": "腾讯 ima",
+   "nameEn": "Tencent ima",
+   "summary": "个人知识库的搜索与读写。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://ima.qq.com/agent-interface",
+   "color": "#1F1F1F",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "问知识库",
+    "保存资料",
+    "查个人资料",
+    "整理知识"
+   ],
+   "requirements": "需要 ima 账号、Client ID、API Key 和 Node.js 18 或以上；凭证从 ima 官方 Agent 接口页获取。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "下载官方 Skill 压缩包并按所用客户端的 Skill 安装方式解压；保留 notes 和 knowledge-base 子目录。",
+     "url": "https://app-dl.ima.qq.com/skills/ima-skills-1.1.10.zip"
+    },
+    {
+     "text": "在官方 Agent 接口页获取 Client ID 与 API Key，按包内说明设置 IMA_OPENAPI_CLIENTID 和 IMA_OPENAPI_APIKEY；不要公开凭据。",
+     "url": "https://ima.qq.com/agent-interface"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "get-biji",
+   "category": "notes",
+   "name": "得到大脑（原 Get 笔记）",
+   "summary": "笔记的记录与检索。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://www.biji.com/openapi",
+   "color": "#FF6B00",
+   "risk": "write",
+   "access": [
+    "account",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "flomo",
+   "category": "notes",
+   "name": "flomo",
+   "nameEn": "flomo",
+   "summary": "卡片笔记的记录与检索。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://help.flomoapp.com/advance/mcp/",
+   "color": "#30CF79",
+   "risk": "write",
+   "access": [
+    "account",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "记灵感",
+    "写卡片",
+    "找笔记",
+    "随手记"
+   ],
+   "requirements": "MCP 属于 Max 会员权益，需要本人 flomo 账号及 Token；客户端自身费用另计。",
+   "cost": "MCP 包含在 Max 会员权益中，无需另付 MCP 费用；Agent 客户端本身可能需要订阅，会员价格以 App 为准。",
+   "steps": [
+    {
+     "text": "在 flomo 的 MCP 指南中按客户端创建 Token 并填写配置，保留 Token 在本地。",
+     "url": "https://help.flomoapp.com/advance/mcp/connect-cursor.html"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://flomoapp.com/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的flomoToken>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "yinxiang",
+   "category": "notes",
+   "name": "印象笔记",
+   "nameEn": "Yinxiang Biji",
+   "summary": "笔记的创建、搜索与整理。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://guide.yinxiang.com/docs/yxai/skill.html",
+   "color": "#00A82D",
+   "risk": "write",
+   "access": [
+    "account",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "记笔记",
+    "整理资料",
+    "搜索笔记",
+    "保存灵感"
+   ],
+   "requirements": "需要印象笔记会员才能生成 AuthToken；登录授权与笔记访问受账号实际权限约束。",
+   "cost": "生成 AuthToken 需要印象笔记会员，具体会员费用以官方套餐为准。",
+   "steps": [
+    {
+     "text": "按官方 Skill 页面安装并登录，生成 AuthToken 完成授权，密钥只保存在本地。",
+     "url": "https://guide.yinxiang.com/docs/yxai/skill.html"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "youdao-note",
+   "category": "notes",
+   "name": "有道云笔记",
+   "nameEn": "Youdao Note",
+   "summary": "笔记读写与搜索、待办管理和网页剪藏。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://note.youdao.com/help-center/skill-guide.html",
+   "color": "#E1251B",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "网页收藏",
+    "记笔记",
+    "查待办",
+    "整理笔记",
+    "剪藏"
+   ],
+   "requirements": "适合个人有道云笔记账号；通用 Skill 依赖 YoudaoNote CLI 和个人 API Key。编程 Agent 的官方安装方式需要 Node.js；服务费用和额度以网易智能开发者平台为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按所用 Agent 打开官方通用 Skill 安装指南：编程 Agent 下载并解压 Skill 包，再按指南用 npx skills 安装；有道龙虾最新版已内置。",
+     "url": "https://note.youdao.com/help-center/skill-guide.html"
+    },
+    {
+     "text": "按指南安装 YoudaoNote CLI，并在网易智能开发者平台获取或确认个人 API Key；按本机引导配置。",
+     "url": "https://note.youdao.com/help-center/skill-install-guide.html"
+    },
+    {
+     "text": "重启或重载相应 Agent，使新安装的 Skill 生效。",
+     "url": "https://note.youdao.com/help-center/skill-install-guide.html"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "quark-drive",
+   "category": "notes",
+   "name": "夸克网盘",
+   "nameEn": "Quark Drive",
+   "summary": "网盘文件的搜索与管理。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://www.quark.cn/documents/help/quark-drive-skill",
+   "color": "#2D5BFF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "网盘",
+    "找文件",
+    "整理云文件",
+    "搜索资源",
+    "备份文件"
+   ],
+   "requirements": "需要夸克网盘账号和本人授权；实际功能与会员权益、Agent 支持情况有关。",
+   "cost": "基础网盘操作与升级会员后可用的智能搜索、总结等能力不同；费用以官方会员规则为准。",
+   "steps": [
+    {
+     "text": "按官网 Skill 页面安装对应技能并完成账号授权；授权码仅在本地使用。",
+     "url": "https://www.quark.cn/documents/help/quark-drive-skill"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "weiyun",
+   "category": "notes",
+   "name": "腾讯微云",
+   "nameEn": "Tencent Weiyun",
+   "summary": "网盘文件的搜索与管理。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://www.weiyun.com/act/openclaw",
+   "color": "#1F9BFF",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "网盘",
+    "找文件",
+    "整理云文件",
+    "云端资料"
+   ],
+   "requirements": "需要微云账号、个人授权及 Token；官方 Skill 使用 Node.js 和 mcporter。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "下载官方 Skill 包并按客户端要求安装，保留 references 和脚本；先阅读包内 setup 脚本。",
+     "url": "https://cdn.addon.tencentsuite.com/static/tencent-weiyun.zip"
+    },
+    {
+     "text": "按包内 references/auth.md 完成个人授权；配置 WyHeader 时，完整请求头值须为 mcp_token=你的Token，并通过环境变量安全提供。",
+     "url": "https://www.weiyun.com/act/openclaw"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://www.weiyun.com/api/v3/mcpserver",
+     "transport": "http",
+     "headers": {
+      "WyHeader": "<你的完整WyHeader值>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "baidu-netdisk",
+   "category": "notes",
+   "name": "百度网盘",
+   "nameEn": "Baidu Netdisk",
+   "summary": "网盘文件的搜索、上传与管理。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://pan.baidu.com/union/doc/mcp-server/使用概述/",
+   "color": "#06A7FF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "网盘",
+    "传文件",
+    "存照片",
+    "管理云文件",
+    "上传资料"
+   ],
+   "requirements": "需要百度网盘账号及本人授权的 Access Token；此配置使用 SSE，客户端须支持该传输方式。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "依照百度网盘指南完成 OAuth 授权，在本地将 Access Token 用于 SSE 配置。",
+     "url": "https://pan.baidu.com/union/doc/mcp-server/操作指南/在-agent-中自定义使用/"
+    }
+   ],
+   "transport": "sse",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp-pan.baidu.com/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度网盘AccessToken>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "zhihu",
+   "category": "search",
+   "name": "知乎",
+   "nameEn": "Zhihu",
+   "summary": "搜索知乎与全网、读取热榜和个人内容，检索与上传知识库文件。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://developer.zhihu.com/docs?key=zhihu_cli",
+   "color": "#0066FF",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "找知乎回答",
+    "热榜",
+    "搜知识",
+    "查个人内容",
+    "知识库上传"
+   ],
+   "aliases": [
+    "知乎"
+   ],
+   "requirements": "需要知乎开放平台账号和 Access Secret；不同数据接口的额外权限、配额与费用以平台为准。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "按知乎开放平台 MCP 指南获取 Access Secret，按所用客户端配置服务和授权头；密钥留在本地。",
+     "url": "https://developer.zhihu.com/docs?key=zhihu_cli"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://developer.zhihu.com/api/mcp/v1",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的知乎AccessSecret>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bocha",
+   "category": "search",
+   "name": "博查搜索",
+   "summary": "面向 AI 的中文网页搜索。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/BochaAI/bocha-search-mcp",
+   "color": "#5B5BF6",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "qcc",
+   "category": "search",
+   "name": "企查查",
+   "nameEn": "Qichacha",
+   "summary": "企业工商与风险信息查询。",
+   "types": [
+    "mcp",
+    "cli"
+   ],
+   "url": "https://agent.qcc.com/guide",
+   "color": "#128BED",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查公司",
+    "查违约风险",
+    "查老板",
+    "查工商",
+    "企业风险",
+    "查企业"
+   ],
+   "requirements": "注册并登录企查查智能体数据平台获取 API Key；历史存档服务另需企业认证，工具查询按积分计费。",
+   "cost": "注册赠送 500 积分（30 天有效）；普通用户每日赠送 100 积分，当日有效。不同工具每次消耗 1、3、5 或 20 积分，赠送不足可充值，1 元兑换 10 积分。",
+   "steps": [
+    {
+     "text": "按官方指南选择需要的 MCP 服务，在本地配置统一 API Key；历史存档先完成企业认证。",
+     "url": "https://agent.qcc.com/guide"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "企业工商",
+     "note": "企业工商信息；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/company/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "企业风险",
+     "note": "风险信息；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/risk/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "知识产权",
+     "note": "商标、专利与知识产权；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/ipr/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "经营信息",
+     "note": "企业经营数据；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/operation/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "历史存档",
+     "note": "历史工商及相关记录；须企业认证后开通",
+     "url": "https://agent.qcc.com/mcp/history/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "董监高",
+     "note": "人员及相关风险；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/executive/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "法律法规",
+     "note": "法律法规；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/regulation/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "司法案例",
+     "note": "司法案例；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/case/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "招投标",
+     "note": "标讯数据；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/tender/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    },
+    {
+     "label": "文档解析",
+     "note": "远程文档解析；登录获取 API Key",
+     "url": "https://agent.qcc.com/mcp/document/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的企查查APIKey>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tianyancha",
+   "category": "search",
+   "name": "天眼查",
+   "nameEn": "Tianyancha",
+   "summary": "企业工商与关系信息查询。",
+   "types": [
+    "mcp",
+    "cli",
+    "skill"
+   ],
+   "url": "https://github.com/tyc-tech/tyc-cli",
+   "color": "#0084FF",
+   "risk": "read",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查公司",
+    "查老板",
+    "企业关系",
+    "查工商",
+    "公司背景",
+    "查企业"
+   ],
+   "requirements": "优先按官方指南使用支持 OAuth 的 MCP 客户端或 tyc CLI 浏览器授权；CLI 需 Node.js 18+。旧客户端可按官方指南使用已有 API Key。额度和费用按账号确认。",
+   "cost": "官方协议说明部分天眼数据 API 和天眼 AI 服务需购买或充值，具体资费、额度和套餐以账号及产品页面为准。",
+   "steps": [
+    {
+     "text": "官方优先推荐 CLI + Skill：安装 tyc-cli，运行 tyc login --no-open --no-block，按命令返回的地址和验证码完成设备授权，再执行 tyc login --resume。凭据由 CLI 在本地管理。",
+     "url": "https://www.tianyancha.com/ai/guide.md"
+    },
+    {
+     "text": "仅需远程 MCP 时，支持 OAuth 的客户端按下方地址连接并完成授权，无需手写 Bearer。旧客户端若已有 API Key，按官方兼容示例将 Key 原样放入 Authorization；官方指南未说明新用户取得该 Key 的具体路径，不要将 OAuth 临时令牌与 API Key 等同。",
+     "url": "https://www.tianyancha.com/ai/guide.md"
+    },
+    {
+     "text": "CLI 的另一条兼容路径可用已有天眼查 OpenAPI Token 执行 tyc init；官方 README 称可联系商务或自行注册取得。不要把密钥写进聊天或 shell 历史。",
+     "url": "https://github.com/tyc-tech/tyc-cli"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.tianyancha.com/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "douyin-open",
+   "category": "search",
+   "name": "抖音开放平台",
+   "nameEn": "Douyin Open Platform",
+   "summary": "接入抖音官方视频与图文搜索、跳转链接和经营任务等能力。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://developer.open-douyin.com/docs/resource/zh-CN/dop/ability/mcp-service/mcp-service-desc",
+   "color": "#161823",
+   "risk": "write",
+   "access": [
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "找短视频",
+    "搜抖音",
+    "图文搜索",
+    "经营任务"
+   ],
+   "requirements": "需要抖音开放平台应用及对应 Token；涉及已授权用户的工具与应用级工具认证要求不同。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "查看官方服务广场文档，按所选工具申请权限并在本地配置对应 Token。",
+     "url": "https://developer.open-douyin.com/docs/resource/zh-CN/dop/ability/mcp-service/mcp-service-desc"
+    }
+   ],
+   "transport": "sse",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://open.douyin.com/sse?token=<你的抖音Token>",
+     "transport": "sse"
+    }
+   ]
+  },
+  {
+   "id": "oceanengine",
+   "category": "search",
+   "name": "巨量引擎",
+   "nameEn": "Ocean Engine",
+   "summary": "查询授权的巨量广告账户、投放指标与报表数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://open.oceanengine.com/mcp?app_id=1841425772187712",
+   "color": "#2B5AED",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查广告报表",
+    "广告投放数据",
+    "广告账户",
+    "投放效果"
+   ],
+   "requirements": "面向已获授权的巨量广告业务账户；需登录商业化账号、授权目标账户并申请 API Key。接口费用及账户权限以平台当前规则为准。",
+   "steps": [
+    {
+     "text": "打开巨量引擎 MCP 页面，在「使用方式」选择授权，登录商业化账号并勾选要查询的业务账户。",
+     "url": "https://open.oceanengine.com/mcp"
+    },
+    {
+     "text": "按页面提示在 API Key 管理中申请 Key，再复制系统按授权生成的客户端配置。",
+     "url": "https://open.oceanengine.com/api-key"
+    },
+    {
+     "text": "将配置添加到支持 Streamable HTTP 的 MCP 客户端；未勾选的账户不会获得对应操作权限。",
+     "url": "https://open.oceanengine.com/mcp"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "mastergo",
+   "category": "design",
+   "name": "MasterGo",
+   "summary": "读取设计稿，辅助生成代码。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://mastergo.com/help/ai-features/magic-mcp.html",
+   "color": "#0B6CFF",
+   "risk": "read",
+   "access": [
+    "account",
+    "membership",
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "modao",
+   "category": "design",
+   "name": "墨刀",
+   "nameEn": "Modao",
+   "summary": "生成和修改原型、PRD、应用与图片，读取并导出已有原型。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://modao.cc/feature/ai-mcp.html",
+   "color": "#FF5A3C",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "设计稿",
+    "画原型",
+    "写产品需求",
+    "生成页面",
+    "修改原型"
+   ],
+   "requirements": "需要墨刀账号与个人空间令牌；OAuth 是否可用取决于客户端和服务端兼容情况。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在墨刀 AI 头像菜单的令牌设置创建令牌，并按官方文档在本地配置 MCP。",
+     "url": "https://modao.cc/feature/ai-mcp.html"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://modao.cc/agent-py/ai/mcp",
+     "transport": "http",
+     "headers": {
+      "modao-token": "<你的墨刀Token>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "pixso",
+   "category": "design",
+   "name": "Pixso",
+   "summary": "读写设计稿、样式和变量，支持设计转代码与代码转设计。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://pixso.net/developer/zh/mcp/remote-mcp.html",
+   "color": "#6D4AFF",
+   "risk": "write",
+   "access": [
+    "account",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://pixso.cn/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "kling",
+   "category": "design",
+   "name": "可灵",
+   "nameEn": "Kling AI",
+   "summary": "AI 视频与图片生成。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://github.com/klingai-tech/skills",
+   "color": "#16B98A",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "做视频",
+    "文生视频",
+    "图生视频",
+    "生成短片",
+    "AI生图"
+   ],
+   "requirements": "需要可灵账号和浏览器授权。国内账号使用 cli-cn，全球账号使用 cli-global，不能混装或把全球 MCP 地址当国内配置。生成按账号余额和当前规则消耗灵感值，免费额度及模型开放范围以本人账号为准。",
+   "cost": "每次提交图片或视频生成会消耗灵感值；实际消耗随工具和模型而异，提交前查看账户余额及计费口径。",
+   "steps": [
+    {
+     "text": "从官网指南确认 Skill 来源；官网提供的全球 MCP 配置不适用于直接推断国内端点。当前条目按区域中立的官方 Skill 选择国内 CLI 路径。",
+     "url": "https://kling.ai/app/mcp/guide"
+    },
+    {
+     "text": "国内账号按 Skill 安装 @klingai/cli-cn，运行 kling login 并在浏览器授权；若是全球账号改用 cli-global。同一 Agent 选择一条接入路线即可。",
+     "url": "https://github.com/klingai-tech/skills/blob/main/SKILL.md"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "minimax",
+   "category": "design",
+   "name": "MiniMax",
+   "nameEn": "MiniMax",
+   "summary": "语音合成与克隆、图片和视频生成，CLI 另提供文本与搜索。",
+   "types": [
+    "mcp",
+    "cli",
+    "skill"
+   ],
+   "url": "https://github.com/MiniMax-AI/MiniMax-MCP",
+   "color": "#F23F5D",
+   "risk": "write",
+   "access": [
+    "account",
+    "key",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "配音",
+    "声音克隆",
+    "做视频",
+    "生成图片",
+    "文本生成"
+   ],
+   "requirements": "MCP 需 uv 与 MiniMax API Key；国内站 Key 须匹配 api.minimaxi.com，国际站使用各自的 Key 与主机。模型调用可能计费。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 README 准备 uv，并在对应站点创建 API Key。",
+     "url": "https://github.com/MiniMax-AI/MiniMax-MCP"
+    },
+    {
+     "text": "配置下方环境变量，选择可写的本地输出目录；需要 CLI 时按官方 CLI 文档安装。",
+     "url": "https://github.com/MiniMax-AI/MiniMax-MCP"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "netease-music",
+   "category": "design",
+   "name": "网易云音乐",
+   "nameEn": "NetEase Cloud Music",
+   "summary": "音乐搜索与播放、歌单管理、网盘上传和图文笔记发布。",
+   "types": [
+    "cli",
+    "skill"
+   ],
+   "url": "https://music.163.com/st/ncmcli",
+   "color": "#E60026",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "听歌",
+    "找歌",
+    "建歌单",
+    "上传音乐",
+    "播放音乐"
+   ],
+   "requirements": "需要 Node.js 18 以上、网易云音乐开放平台入驻及 API Key（appId 与 privateKey），账号操作需登录授权。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按网易云官方仓库安装 ncm-cli，运行 configure 设置凭据，再通过 login 完成本人授权。",
+     "url": "https://github.com/NetEase/skills"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "alipay",
+   "category": "finance",
+   "name": "支付宝",
+   "nameEn": "Alipay",
+   "summary": "支付授权、交易支付与状态查询，辅助应用收款接入。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://aipay.alipay.com/merchant-guide",
+   "color": "#1677FF",
+   "risk": "payment",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "支付收款",
+    "交易查询",
+    "收银接入",
+    "付款授权",
+    "收钱"
+   ],
+   "requirements": "支付处理能力需开通支付宝支付服务并授权；商家接入还需已有收款服务。Node.js 22+、npm 10+，具体适配环境以官方当前说明为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方命令安装支付处理 Skill，先在本地完成开通与授权。",
+     "url": "https://aipay.alipay.com/merchant-guide"
+    },
+    {
+     "text": "商家接入按指南生成交易信息，再交给支付宝支付处理技能；不能把支付技能当作普通短链工具。",
+     "url": "https://aipay.alipay.com/merchant-guide"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "wechat-pay",
+   "category": "finance",
+   "name": "微信支付",
+   "nameEn": "Weixin Pay",
+   "summary": "提供支付接入指导、工程编码与查单排障；读资料无需商户凭据，真实查单需授权。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://pay.weixin.qq.com/doc/v3/merchant/4019638116",
+   "color": "#07C160",
+   "risk": "write",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "接微信收款",
+    "支付开发",
+    "查交易单",
+    "支付排障"
+   ],
+   "requirements": "面向支付接入开发与排障；新版 Skill 可修改本地工程代码，须先确认改动范围。CLI 仅查支付单和退款单，不代替个人微信钱包付款。读资料无需商户凭据；真实查单需要商户或服务商身份、签名凭据及业务参数。CLI 要求 Node.js 20+。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "把官方支付接入 Skill 按当前 Agent 的安装方式载入，再让 Agent 判断你需要接入指导、代码开发还是查单；境内与跨境 Skill 分开选择。",
+     "url": "https://github.com/wechatpay-apiv3/wechatpay-skills"
+    },
+    {
+     "text": "需要 CLI 时安装 @tenpay/wechatpay-dev-cli；运行 wechatpay-dev-cli --version 和 wechatpay-dev-cli api list --mode merchant 查看安装版本与普通商户接口目录。",
+     "url": "https://github.com/wechatpay-apiv3/wechatpay-skills/blob/main/wechatpay-payment-integration/references/APIv3%E6%8E%A5%E5%8F%A3%E5%8A%A8%E6%80%81%E6%8E%92%E9%9A%9C.md"
+    },
+    {
+     "text": "只有需要真实查单时才按接口契约准备自己的商户参数与签名凭据；在本地配置，不要求你在对话里发私钥。",
+     "url": "https://pay.weixin.qq.com/doc/v3/merchant/4019638116"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "unionpay",
+   "category": "finance",
+   "name": "银联",
+   "nameEn": "UnionPay",
+   "summary": "让智能体通过 MCP 接入银联支付服务。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://open.unionpay.com/tjweb/solution/detail?solId=613",
+   "color": "#E21836",
+   "risk": "payment",
+   "access": [
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "银联收款",
+    "支付接口",
+    "智能体支付"
+   ],
+   "requirements": "面向商户、收单机构或平台支付接入，不是个人银行卡的通用操作入口。需要商户注册、业务权限开通及对应签名凭据；MCP 独立收费标准未确认，支付业务费用按实际协议核实。",
+   "steps": [
+    {
+     "text": "先按银联官方方案确认接入身份、场景和业务权限，完成所需商户注册与业务开通。",
+     "url": "https://yun.unionpay.com/solution/page/mcp"
+    },
+    {
+     "text": "从官方接入指引取得对应场景的 MCP 配置和商户参数，在本地保存私钥；仅运行 npx unionpay-mcp-server 而不提供所需参数不能视为接通。",
+     "url": "https://open.unionpay.com/tjweb/solution/detail?solId=613"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "ifind",
+   "category": "finance",
+   "name": "同花顺 iFinD",
+   "nameEn": "Tonghuashun iFinD",
+   "summary": "查询行情、财务、公告、宏观等金融数据。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://mcp.51ifind.com/",
+   "color": "#E60012",
+   "risk": "read",
+   "access": [
+    "account",
+    "key",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "股票",
+    "查股价",
+    "财务数据",
+    "宏观数据",
+    "查公告"
+   ],
+   "requirements": "需要登录同花顺或 iFinD 账号并开通服务，Skill 和 MCP 共用 MCP 密钥；额度以个人中心为准。",
+   "cost": "免费试用版共有 2,000 次永久调用额度，不按月刷新；个人基础、专业、旗舰版分别为每月 3,000、8,000、20,000 次，部分工具另有限额，大数据量请求可能额外扣次。",
+   "steps": [
+    {
+     "text": "按官方文档安装 iFinD Skill，在个人中心取得 MCP 密钥并在本地配置，不将密钥发到对话。",
+     "url": "https://s.thsi.cn/cd/ifind-java-ds-bff-web-container/ifind-mcp-web/llms-full.txt"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "iwencai",
+   "category": "finance",
+   "name": "同花顺问财",
+   "nameEn": "Tonghuashun iWencai",
+   "summary": "通过官方技能查询行情、公告、研报和宏观数据，进行条件筛选。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://search.10jqka.com.cn/skillhub",
+   "color": "#E60012",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "股票",
+    "条件选股",
+    "研报查询",
+    "查行情",
+    "财经公告",
+    "炒股"
+   ],
+   "requirements": "需要 Python 3；部分技能需要问财账户及对应 API Key，具体权限以官方技能说明为准。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "先阅读官方远程安装脚本及其下载的安装器，再按需要运行安装命令；安装器可能修改用户 shell 配置。",
+     "url": "https://www.iwencai.com/skillhub/static/0.0.4/download_and_install.sh"
+    },
+    {
+     "text": "安装后使用 iwencai-skillhub-cli 查看帮助并按技能名称安装；所需账号和密钥在官方 SkillHub 获取。",
+     "url": "https://search.10jqka.com.cn/skillhub"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "eastmoney-miaoxiang",
+   "category": "finance",
+   "name": "东方财富妙想",
+   "nameEn": "East Money Miaoxiang",
+   "summary": "金融资讯与数据分析、选股，以及自选和模拟组合管理。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://ai.eastmoney.com/skills",
+   "color": "#EA5504",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "股票",
+    "选股",
+    "自选股",
+    "模拟组合",
+    "金融资讯"
+   ],
+   "requirements": "面向金融数据和资讯查询；需要东方财富账号及妙想 API Key。官方页面标注限时免费体验及每日领取限制，额度与后续费用以官方页面为准。",
+   "steps": [
+    {
+     "text": "在东方财富 App 打开妙想 Skills 页面并登录，领取 API Key；领取情况和额度以页面显示为准。",
+     "url": "https://marketing.dfcfs.com/views/finskillshub/index"
+    },
+    {
+     "text": "选择金融数据或资讯搜索 Skill，按详情中的下载或使用指引安装，并按其说明在本地配置 Key。",
+     "url": "https://marketing.dfcfs.com/views/finskillshub/index"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun",
+   "category": "cloud",
+   "name": "阿里云",
+   "nameEn": "Alibaba Cloud",
+   "summary": "通过 MCP 与官方 Skill 查询、诊断和管理云资源。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://help.aliyun.com/zh/openapi/user-guide/openapi-mcp-server-guide",
+   "color": "#FF6A00",
+   "risk": "payment",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "管服务器",
+    "云资源诊断",
+    "云运维",
+    "阿里云资源"
+   ],
+   "requirements": "适用于阿里云账号管理已授权云资源。OAuth 需管理员安装并分配 OpenAPI MCP Server 官方应用，RAM 用户还需相应权限；云资源与 API 的计费以所用产品为准。如需 Skill，可从官方门户按任务选装；创建、部署或购买云资源可能产生费用。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "登录 OpenAPI MCP 控制台，在 Core 标签获取账号专属 Streamable HTTP Endpoint；如需限定 API，可改用自定义版。",
+     "url": "https://help.aliyun.com/zh/openapi/user-guide/openapi-mcp-server-guide"
+    },
+    {
+     "text": "管理员在 RAM 控制台安装并分配 OpenAPI MCP Server 官方 OAuth 应用，再在控制台选择 OAuth 和对应客户端的配置模板。",
+     "url": "https://help.aliyun.com/zh/openapi/user-guide/openapi-mcp-server-guide"
+    },
+    {
+     "text": "将自己的端点与配置导入客户端，按浏览器提示完成授权；如走静态凭证，另按文档完成 RAM 策略和授权预检查。",
+     "url": "https://help.aliyun.com/zh/openapi/user-guide/openapi-mcp-server-guide"
+    },
+    {
+     "text": "如需 Skill，在官方门户按产品筛选并打开技能详情，只安装任务所需技能；不必将整个集合全部安装。",
+     "url": "https://skills.aliyun.com/skills"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-cloud",
+   "category": "cloud",
+   "name": "腾讯云",
+   "nameEn": "Tencent Cloud",
+   "summary": "云资源查询与管理。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://cloud.tencent.com/document/product/1278/131433",
+   "color": "#006EFF",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "管服务器",
+    "查云资源",
+    "云运维",
+    "腾讯云接口"
+   ],
+   "requirements": "需要腾讯云账号、TCCLI 和目标云资源的权限；创建或修改云资源可能产生费用。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按云 API Skill 文档安装 TCCLI，并通过浏览器完成本人授权；再按 Agent 支持方式安装 Skill。",
+     "url": "https://cloud.tencent.com/document/product/1278/131433"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "huawei-cloud",
+   "category": "cloud",
+   "name": "华为云",
+   "nameEn": "Huawei Cloud",
+   "summary": "云资源查询与管理。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://github.com/huaweicloud/huaweicloud-mcp",
+   "color": "#C7000B",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "管服务器",
+    "云资源编排",
+    "云运维",
+    "华为云资源"
+   ],
+   "requirements": "MCP、DevKit 和产品 Skills 集合是可选的不同路径；云产品操作需华为云账号及对应权限，认证按所选技能说明配置。创建或扩容云资源可能产生费用。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "如需产品 Skill，先读官方云原生 Skill 使用说明，从官方集合选择相应产品和任务。",
+     "url": "https://support.huaweicloud.com/skill-cce/cce_skill_0001.html"
+    },
+    {
+     "text": "按仓库说明安装所选 Skill 及其配套文件，并按目标云服务完成认证；避免为单项任务安装整个集合。",
+     "url": "https://github.com/huaweicloud/huaweicloud-skills"
+    },
+    {
+     "text": "如需 DevKit 的统一发现、CLI 或 MCP 工具，另按 DevKit 仓库说明接入。",
+     "url": "https://github.com/huaweicloud/huaweicloud-devkit"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "volcengine",
+   "category": "cloud",
+   "name": "火山引擎",
+   "nameEn": "Volcengine",
+   "summary": "通过 MCP、ve CLI 与产品 Skill 查询、诊断、部署和管理云资源。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://github.com/volcengine/mcp-server",
+   "color": "#1664FF",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "管服务器",
+    "云部署",
+    "查云资源",
+    "云运维"
+   ],
+   "requirements": "可按任务选择 MCP 或 CLI / Skill 路径。云资源操作需要账号和相应权限；ve 的 Skill 管理要求 1.1.3 以上，具体技能可能要求更高版本。创建、部署或购买资源可能产生费用。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "如选择 CLI，按官方仓库安装 ve 并检查版本；npm 安装可能同时安装核心 Skill，额外产品工具按需下载。",
+     "url": "https://github.com/volcengine/volcengine-cli"
+    },
+    {
+     "text": "从 Agent Toolkit 的分类清单选择所需 Skill；先用核心发现能力查找，按说明安装专项技能，Ark 等能力可能指向独立产品仓库。",
+     "url": "https://github.com/volcengine/volcengine-agent-toolkit"
+    },
+    {
+     "text": "需要云上操作时，按所选工具说明在本地配置对应账号、凭证和地域；保留下方 MCP 作为另一种接入选项。",
+     "url": "https://github.com/volcengine/mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "baidu-cloud",
+   "category": "cloud",
+   "name": "百度智能云",
+   "nameEn": "Baidu AI Cloud",
+   "summary": "通过 MCP 与 Skill 使用文字识别、文档解析、搜索、图像和语音能力。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://ai.baidu.com/ai-doc/REFERENCE/mm9tjwod0",
+   "color": "#2468F2",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "识字",
+    "解析文档",
+    "语音识别",
+    "图像处理",
+    "联网检索"
+   ],
+   "requirements": "MCP 与 Skill 为不同接入路径。MCP 需要对应 AI 开放能力的 API Key；Skill 可能需要 Python 及各自产品的凭证，文档解析、搜索等额度和费用分别按产品规则核对。",
+   "cost": "官方称大多数 AI 开放能力为已实名认证客户提供免费测试额度；耗尽后可购买资源，各能力的具体额度与价格不同。",
+   "steps": [
+    {
+     "text": "如需 MCP，按官方 AI 开放能力指南选择对应服务并配置自己的 API Key；下方示例仅对应通用文字识别。",
+     "url": "https://ai.baidu.com/ai-doc/REFERENCE/mm9tjwod0"
+    },
+    {
+     "text": "如需 Skill，从 develop 分支的 skills 目录选择实际技能，连同对应脚本和参考文件按仓库说明放入 Agent 可发现的目录；不要只取模板或只复制 SKILL.md。",
+     "url": "https://github.com/baidubce/skills/tree/develop/skills"
+    }
+   ],
+   "transport": "sse",
+   "endpoints": [
+    {
+     "label": "通用文字识别",
+     "note": "文字、表格及手写识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_general/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "文档解析",
+     "note": "解析文档及输出 Markdown；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/document/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "财务医疗票据识别",
+     "note": "票据识别与验真；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_receipt/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "个人证照识别",
+     "note": "个人证照识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_personal_card/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "企业证照识别",
+     "note": "企业证照识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_company_card/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "车辆证照识别",
+     "note": "车辆证照识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_car_card/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "教育文字识别",
+     "note": "试卷分析识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/ocr_edu/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "图像识别",
+     "note": "物体与场景识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/image_recognition/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "看图识万物",
+     "note": "图像问答；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/image_understanding/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "图像增强",
+     "note": "图片修复与增强；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/image_enhance/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "图像特效",
+     "note": "上色与风格转换；官方附录另写 image_effect，具体以官方确认为准",
+     "url": "https://aip.baidubce.com/mcp/image_effects/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "人脸识别",
+     "note": "人脸检测；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/face/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    },
+    {
+     "label": "语音技术",
+     "note": "短语音识别；AI 开放能力 API Key",
+     "url": "https://aip.baidubce.com/mcp/speech/sse",
+     "transport": "sse",
+     "headers": {
+      "Authorization": "Bearer <你的百度AIAPIKey>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qiniu",
+   "category": "cloud",
+   "name": "七牛云",
+   "nameEn": "Qiniu Cloud",
+   "summary": "对象存储读写、图片处理、CDN 刷新预取与直播管理。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/qiniu/qiniu-mcp-server",
+   "color": "#06AEEF",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "存文件",
+    "图片处理",
+    "刷新CDN",
+    "直播管理",
+    "对象存储"
+   ],
+   "requirements": "需 Python 3.12+、uv，以及目标七牛资源的 AK/SK、地域、S3 Endpoint 和 Bucket；存储和流量费用按账号确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "准备自己已授权的存储桶、地域与 S3 Endpoint。",
+     "url": "https://github.com/qiniu/qiniu-mcp-server"
+    },
+    {
+     "text": "把凭据在本地填入下方环境变量，按官方客户端示例启动 MCP。",
+     "url": "https://github.com/qiniu/qiniu-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "zhipu",
+   "category": "cloud",
+   "name": "智谱",
+   "nameEn": "Zhipu",
+   "summary": "联网搜索与实时信息检索，面向 GLM Coding Plan 用户。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.bigmodel.cn/cn/coding-plan/mcp/search-mcp-server",
+   "color": "#3859FF",
+   "risk": "read",
+   "access": [
+    "account",
+    "membership",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "联网搜索",
+    "查实时信息",
+    "网络检索",
+    "GLM搜索"
+   ],
+   "requirements": "联网搜索 MCP 面向 GLM Coding Plan 用户，需对应套餐 API Key；额度按套餐规则核对。",
+   "cost": "此联网搜索 MCP 面向 Coding Plan 用户；套餐费用与额度以官方套餐页面为准。",
+   "steps": [
+    {
+     "text": "按官方联网搜索 MCP 页面添加 Streamable HTTP 服务和本地 Bearer 凭据。",
+     "url": "https://docs.bigmodel.cn/cn/coding-plan/mcp/search-mcp-server"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://open.bigmodel.cn/api/mcp/web_search_prime/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的智谱CodingPlanAPIKey>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gitee",
+   "category": "cloud",
+   "name": "Gitee",
+   "nameEn": "Gitee",
+   "summary": "代码仓库、Issue 与 PR 管理。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://gitee.com/oschina/mcp-gitee",
+   "color": "#C71D23",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "代码托管",
+    "查仓库",
+    "提PR",
+    "管理Issue",
+    "代码协作"
+   ],
+   "requirements": "本地服务需要 Go 安装工具或官方发行版，以及有相应仓库权限的 Gitee 个人访问令牌。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按照 Gitee 官方文档安装 mcp-gitee，在本地配置 GITEE_ACCESS_TOKEN。",
+     "url": "https://blog.gitee.com/2026/01/22/gitee-official-mcp-server-ai-code-repo/"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "jihulab",
+   "category": "cloud",
+   "name": "极狐 GitLab",
+   "nameEn": "JiHu GitLab",
+   "summary": "代码仓库与 DevOps 管理。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.gitlab.cn/docs/jh/user/model_context_protocol/mcp_server/",
+   "color": "#FC6D26",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "代码托管",
+    "合并请求",
+    "研发管理",
+    "DevOps",
+    "Git"
+   ],
+   "requirements": "需要可访问的极狐 GitLab 实例、账号和所需项目权限；支持 OAuth 2.0，具体能力受实例与账号配置约束。",
+   "cost": "基础版、专业版与旗舰版均列在官方 MCP 支持范围；部分 AI Agent 工具需专业版或旗舰版及对应席位，或使用 Credits，具体费用按账户核实。",
+   "steps": [
+    {
+     "text": "按官方文档为客户端添加 MCP 服务地址，完成该实例要求的授权。",
+     "url": "https://docs.gitlab.cn/docs/jh/user/model_context_protocol/mcp_server/"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://jihulab.com/api/v4/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "lexiang",
+   "category": "office",
+   "name": "腾讯乐享",
+   "nameEn": "Tencent Lexiang",
+   "summary": "搜索和编辑知识库文档、智能表格，管理文件并导入会议资料。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://github.com/tencent-lexiang/lexiang-mcp-skill",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "团队知识库",
+    "编辑文档",
+    "智能表格",
+    "导入会议资料",
+    "文件管理"
+   ],
+   "requirements": "需授权乐享企业账号。内置连接器可走本人 OAuth，其他客户端需同一企业的 COMPANY_FROM 与乐享 Token。普通成员是否可独立启用、管理员开通范围及企业版要求，所引官方配置指南未说明；费用按企业订购核实。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "客户端若内置乐享，直接在集成入口授权；不要同时手写可能被覆盖的 MCP 配置。",
+     "url": "https://github.com/tencent-lexiang/lexiang-mcp-skill"
+    },
+    {
+     "text": "其他客户端登录 lexiangla.com/mcp 获取企业标识与 Token，填入下方 HTTP 配置。",
+     "url": "https://github.com/tencent-lexiang/lexiang-mcp-skill"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.lexiang-app.com/mcp?company_from=<你的企业标识>",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的乐享Token>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "textin",
+   "category": "office",
+   "name": "TextIn",
+   "nameEn": "TextIn",
+   "summary": "识别图片与文档文字，提取字段表格，并把文档转换为 Markdown。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://www.textin.com/news/20250707161156842",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "识别发票",
+    "PDF转Markdown",
+    "提取表格",
+    "图片识字",
+    "文档转文字",
+    "字段提取"
+   ],
+   "requirements": "需 Node.js 及 TextIn 开发账号的 APP_ID、APP_SECRET。官方提供账号注册和密钥配置流程；普通成员使用企业账号能否自行取得密钥、管理员审批范围及企业版要求，所引 README 未说明，识别和转换额度按平台计费核实。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "注册 TextIn，在官方控制台取得 APP_ID 和 APP_SECRET。",
+     "url": "https://github.com/intsig-textin/textin-mcp"
+    },
+    {
+     "text": "将密钥填入下方本地环境变量，按官方 README 添加 MCP。",
+     "url": "https://github.com/intsig-textin/textin-mcp"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "edgeone-makers",
+   "category": "cloud",
+   "name": "腾讯 EdgeOne Makers",
+   "nameEn": "Tencent EdgeOne Makers",
+   "summary": "部署静态网站、全栈应用与 Agent 项目，并生成公开访问链接。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://edgeone.cloud.tencent.com/pages/document/173172415568367616",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "发布网站",
+    "部署网页",
+    "全栈部署",
+    "生成网站链接"
+   ],
+   "requirements": "本地全栈部署方式需要 npx 和兼容 MCP 客户端；部署会产生公开访问链接，实际账号和资源条件以所选方式为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 Pages MCP 文档配置本地服务；分享 HTML 的远程服务是另一种无需登录的路径。",
+     "url": "https://edgeone.cloud.tencent.com/pages/document/173172415568367616"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "apifox",
+   "category": "cloud",
+   "name": "Apifox",
+   "nameEn": "Apifox",
+   "summary": "读取接口文档，并通过命令行运行接口测试。",
+   "types": [
+    "mcp",
+    "cli"
+   ],
+   "url": "https://docs.apifox.com/apifox-mcp-server",
+   "risk": "write",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "读接口文档",
+    "接口测试",
+    "API调试",
+    "查接口定义"
+   ],
+   "requirements": "项目内文档需要有权限的 Apifox 账号及个人访问令牌；公开文档可走不使用个人令牌的路径。MCP 需 Node.js 18 或更高；CLI 所需环境和套餐以官方说明为准。",
+   "cost": "接入指南未说明统一价格；账号套餐与所用功能的费用需以官方方案核实。",
+   "steps": [
+    {
+     "text": "读取项目文档时，在头像「账号设置 → API 访问令牌」创建令牌；进入项目基本设置可取得项目 ID。",
+     "url": "https://docs.apifox.com/6327888m0"
+    },
+    {
+     "text": "在项目接口的「AI 编程」入口复制 MCP 配置并添加到客户端。公开文档另可在已启用 MCP 的接口页面点击 MCP 按钮复制配置。",
+     "url": "https://docs.apifox.com/6327890m0"
+    },
+    {
+     "text": "需要运行测试时，按 CLI 文档安装，运行 apifox auth login 登录；在 Apifox 场景用例的 CI/CD 标签配置环境、生成令牌并复制对应命令。",
+     "url": "https://docs.apifox.com/install-and-run-cli"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "caiyun-weather",
+   "category": "life",
+   "name": "彩云天气",
+   "nameEn": "Caiyun (ColorfulClouds) Weather",
+   "summary": "查询实时天气、逐小时预报、空气质量与天气预警。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/caiyunapp/mcp-caiyun-weather",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查天气",
+    "会下雨吗",
+    "空气质量",
+    "天气预警",
+    "小时预报"
+   ],
+   "aliases": [
+    "彩云天气"
+   ],
+   "requirements": "需彩云天气开发者 API Key；接口额度、天气权限和费用以平台账号为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在彩云天气开发者平台注册并申请 API Key。",
+     "url": "https://github.com/caiyunapp/mcp-caiyun-weather"
+    },
+    {
+     "text": "按官方远程服务配置，把 Key 填到 X-Caiyun-API-Key 请求头。",
+     "url": "https://github.com/caiyunapp/mcp-caiyun-weather"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp-weather.caiyunapp.com/mcp",
+     "transport": "http",
+     "headers": {
+      "X-Caiyun-API-Key": "<你的彩云天气Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "variflight",
+   "category": "life",
+   "name": "飞常准",
+   "nameEn": "VariFlight",
+   "summary": "查询航班动态、中转方案、机票价格、机场天气与飞机位置。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://ai.variflight.com/zh/docs/aviation",
+   "risk": "read",
+   "access": [
+    "key",
+    "account",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "订机票",
+    "航班延误",
+    "查航班",
+    "飞机在哪",
+    "机场天气"
+   ],
+   "requirements": "需飞常准 API Key；支持 OAuth 2.1 的客户端也可按文档登录。试用额度不等于永久免费。",
+   "cost": "按积分计费，1 积分为人民币 0.01 元；各工具单价不同，协议初始化、工具列表和 getTodayDate 免费，失败调用不扣费。新用户注册赠送 50 元体验额度。",
+   "steps": [
+    {
+     "text": "在 ai.variflight.com 注册并从控制台取得 Key，或按支持的 OAuth 流程授权。",
+     "url": "https://github.com/variflight/variflight-mcp"
+    },
+    {
+     "text": "按官方远程 MCP 地址配置 X-API-Key 请求头，保留完整服务路径。",
+     "url": "https://github.com/variflight/variflight-mcp"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://ai.variflight.com/servers/aviation/mcp",
+     "transport": "http",
+     "headers": {
+      "X-API-Key": "<你的飞常准Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tuniu",
+   "category": "life",
+   "name": "途牛",
+   "nameEn": "Tuniu",
+   "summary": "搜索并预订酒店、机票、火车票、门票、邮轮与度假产品。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://open.tuniu.com/mcp/docs/guide/mcp-auth.html",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "订机票",
+    "高铁",
+    "订酒店",
+    "火车票",
+    "景区门票",
+    "度假预订"
+   ],
+   "aliases": [
+    "途牛旅游"
+   ],
+   "requirements": "需途牛开放平台账号。远程 MCP 用 OAuth 2.1；CLI 用 TUNIU_API_KEY。开放平台账号与手机号对应的会员绑定，预订会创建真实订单；普通会员身份不等于付费会员要求。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "支持 OAuth 的客户端可添加官方远程服务地址，登录后授权；不支持时按官方 DCR/CIMD 或预注册流程处理。",
+     "url": "https://open.tuniu.com/mcp/docs/guide/mcp-auth.html"
+    },
+    {
+     "text": "使用 CLI 则按官方仓库安装并在本地配置 TUNIU_API_KEY，不把 CLI 的旧端点套到远程 OAuth。",
+     "url": "https://github.com/tuniucorp/tuniu-cli"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://openapi.tuniu.cn/hybrid/mcp/hotel",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "capybrowser",
+   "category": "cloud",
+   "name": "百智云浏览器",
+   "summary": "创建和管理云端浏览器运行与存档，配合 CDP 操作网页。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://capybrowser.app.baizhi.cloud/docs/installation.md",
+   "risk": "write",
+   "access": [
+    "key",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://capybrowser.app.baizhi.cloud/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的百智云Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "aihot",
+   "category": "search",
+   "name": "AIHOT",
+   "summary": "检索中文 AI 资讯、热点事件时间线及日报、周报和月报。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://aihot.news/agent?tab=mcp",
+   "risk": "read",
+   "access": [
+    "free"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://aihot.news/api/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "mineru",
+   "category": "office",
+   "name": "MinerU",
+   "nameEn": "MinerU",
+   "summary": "将 PDF、Office、图片与网页解析为 Markdown 和结构化数据。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://github.com/opendatalab/MinerU-Ecosystem",
+   "risk": "write",
+   "access": [
+    "free",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "PDF转Markdown",
+    "扫描件解析",
+    "提取表格",
+    "论文转文字",
+    "Office转Markdown"
+   ],
+   "requirements": "需 uv；标准解析需本人平台 API Token，Flash 轻量路径有独立限制。普通成员在企业账号下能否自行创建 Token、管理员开通范围及企业版要求，所引官方生态仓库未说明。文件大小、页数及额度以所选路径当前文档为准。",
+   "cost": "官方 Flash 路径无需 API Key、免费，单文件最多 20 页和 10 MB；标准解析的额度和费用按平台规则确认。",
+   "steps": [
+    {
+     "text": "按生态仓库的 MCP 入口阅读对应配置，先确定标准或轻量解析路径。",
+     "url": "https://github.com/opendatalab/MinerU-Ecosystem"
+    },
+    {
+     "text": "添加下方本地 MCP 配置；标准路径按文档在本地配置 Token，勿把 Flash 限制套到标准解析。",
+     "url": "https://github.com/opendatalab/MinerU-Ecosystem"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "dida",
+   "category": "office",
+   "name": "滴答清单",
+   "nameEn": "Dida365",
+   "summary": "查询和管理任务、清单、习惯、专注记录与纪念日。",
+   "types": [
+    "mcp",
+    "cli"
+   ],
+   "url": "https://help.dida365.com/articles/7438132116019216384",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "管理待办",
+    "任务清单",
+    "习惯打卡",
+    "番茄钟",
+    "纪念日"
+   ],
+   "aliases": [
+    "滴答清单"
+   ],
+   "requirements": "官方提供本人滴答清单账号的 OAuth 或 Bearer Token 授权方式。普通成员在组织环境能否独立启用、管理员开通范围及企业版要求，所引官方 MCP 指南未说明；操作限已授权账号的数据。",
+   "cost": "官方接入页面当前无法直接读取，调用费用和免费额度尚未核实；请以官方实际规则为准。",
+   "steps": [
+    {
+     "text": "在客户端添加官方 HTTP 地址，再按指南完成本人 OAuth 授权；如选 Bearer Token，在滴答网页版账户与安全中取得 API 口令并本地配置。",
+     "url": "https://help.dida365.com/articles/7438132116019216384"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://mcp.dida365.com",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "feishu-project",
+   "category": "office",
+   "name": "飞书项目",
+   "nameEn": "Feishu Project",
+   "summary": "按账号权限查询和更新项目、工作项及相关项目数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://project.feishu.cn/b/helpcenter/1ykiuvvj/wzb3ycsc",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "项目进度",
+    "改工作项",
+    "项目管理",
+    "查任务状态"
+   ],
+   "requirements": "官方提供个人头像菜单的 MCP 开关和读写授权，普通成员可在本人已有空间和资源权限范围内使用。是否还需组织管理员启用及企业版档位限制，所引介绍中官方未说明；不得把个人授权当成额外空间访问权限。",
+   "steps": [
+    {
+     "text": "进入飞书项目，在左下角个人头像菜单选择“配置 MCP”，打开服务开关并选择所需的读或写授权。",
+     "url": "https://project.feishu.cn/b/helpcenter/1ykiuvvj/qaq5d7ru"
+    },
+    {
+     "text": "按官方客户端指南选择 HTTP OAuth、HTTP Header 或 Stdio，配置所属域名及相应认证；OAuth 需要客户端支持动态 client_id。",
+     "url": "https://project.feishu.cn/b/helpcenter/1ykiuvvj/wzb3ycsc"
+    },
+    {
+     "text": "完成客户端提示的授权并启用服务；例如 Codex CLI 保存配置后重启，首次调用按提示授权。",
+     "url": "https://project.feishu.cn/b/helpcenter/1ykiuvvj/wzb3ycsc"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "doc2x",
+   "category": "office",
+   "name": "Doc2X",
+   "summary": "解析 PDF 和图片，提取公式表格，并导出 Markdown、Word 等文件。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://doc2x.noedgeai.com/help/en/api/doc2x-mcp.html",
+   "risk": "write",
+   "access": [
+    "key",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "jiandaoyun",
+   "category": "office",
+   "name": "简道云",
+   "summary": "查询应用、表单数据和待办，并向获授权的表单新增数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://hc.finecloud.com/app/open/25090",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "rejected",
+   "transport": "manual"
+  },
+  {
+   "id": "jinshuju",
+   "category": "office",
+   "name": "金数据",
+   "summary": "查询、创建和修改表单，读写提交数据并上传图片与附件。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://open.jinshuju.net/mcp/",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://jinshuju.net/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "sealos",
+   "category": "cloud",
+   "name": "Sealos",
+   "nameEn": "Sealos",
+   "summary": "创建开发环境，管理数据库，查询账单、性能监控与日志。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://sealos.io/docs/AI/mcp/",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "开发环境",
+    "管理数据库",
+    "查云账单",
+    "性能监控",
+    "查日志"
+   ],
+   "requirements": "需要 Sealos 账号及目标工作空间的 KubeConfig；各地域提供的 MCP 服务不同，资源费用以工作空间和产品规则为准。",
+   "steps": [
+    {
+     "text": "登录 Sealos 控制台，在对应地域的 MCP 服务中复制需要使用的服务 URL。",
+     "url": "https://sealos.io/docs/AI/mcp/"
+    },
+    {
+     "text": "在控制台右上角头像下选择 KubeConfig，复制当前工作空间配置；按官方文档在本地进行 URL 编码。",
+     "url": "https://sealos.io/docs/AI/mcp/"
+    },
+    {
+     "text": "在支持 Streamable HTTP 的客户端添加该服务 URL，并将编码后的 KubeConfig 作为 Authorization 请求头的值。",
+     "url": "https://sealos.io/docs/AI/mcp/"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "rongcloud",
+   "category": "cloud",
+   "name": "融云",
+   "summary": "管理即时通讯用户与群组，发送消息并查询聊天记录。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/rongcloud/rongcloud-server-mcp-python",
+   "risk": "write",
+   "access": [
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "lava",
+   "category": "finance",
+   "name": "熔岩",
+   "summary": "查询 A 股个股与概念板块的消息热度、机构覆盖和首提线索。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://lava.ai-dolphin.com/subscribe/docs",
+   "risk": "read",
+   "access": [
+    "key",
+    "account",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://lava.ai-dolphin.com/subscribe/v1/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的熔岩Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "yuandian",
+   "category": "search",
+   "name": "华宇元典",
+   "nameEn": "Huayu Yuandian",
+   "summary": "检索法律法规、案例、企业和证券合规资料，并校验法律幻觉。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://open.chineselaw.com/mcp-config/",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查法律",
+    "查案例",
+    "法规检索",
+    "证券合规",
+    "核对法律依据"
+   ],
+   "requirements": "需要元典开放平台 API Key 及所用服务权限；法律、案例、企业、证券和幻觉校验使用不同 MCP 端点。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方接入页选择所需服务，并在本地配置对应 URL 和 Bearer API Key。",
+     "url": "https://open.chineselaw.com/mcp-config/"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "法律法规",
+     "note": "法律法规检索；需要 API Key",
+     "url": "https://open.chineselaw.com/mcp/law/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元典Key>"
+     }
+    },
+    {
+     "label": "案例文书",
+     "note": "司法案例；需要 API Key",
+     "url": "https://open.chineselaw.com/mcp/case/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元典Key>"
+     }
+    },
+    {
+     "label": "企业信息",
+     "note": "企业信息；需要 API Key",
+     "url": "https://open.chineselaw.com/mcp/company/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元典Key>"
+     }
+    },
+    {
+     "label": "证券合规",
+     "note": "证券合规资料；需要 API Key",
+     "url": "https://open.chineselaw.com/mcp/securities/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元典Key>"
+     }
+    },
+    {
+     "label": "幻觉校验",
+     "note": "法律幻觉校验；需要 API Key",
+     "url": "https://open.chineselaw.com/mcp/hallucination/stream",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元典Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "patsnap",
+   "category": "search",
+   "name": "智慧芽",
+   "summary": "检索专利与科技情报，并使用专利分析和研发研究工作流。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://open.zhihuiya.com/devportal/guides/mcp-installation",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://connect.zhihuiya.com/1458a4/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的智慧芽MCPKey>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "libtv",
+   "category": "design",
+   "name": "LibTV",
+   "summary": "通过创作会话生成图片和视频，上传资料并查询和下载生成结果。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://github.com/libtv-labs/libtv-skills",
+   "risk": "write",
+   "access": [
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "guide"
+  },
+  {
+   "id": "flova",
+   "category": "design",
+   "name": "Flova",
+   "summary": "创建和续作视频项目，上传素材、推进创作、管理 Skill 并导出成片。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://www.flova.ai/zh-CN/docs/features/cli/",
+   "risk": "write",
+   "access": [
+    "account",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "manual"
+  },
+  {
+   "id": "meshy",
+   "category": "design",
+   "name": "Meshy",
+   "summary": "生成和编辑三维模型、纹理与动画，准备可打印的三维文件。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://docs.meshy.ai/zh/webapp/plugins/deepseek-harness/introduction",
+   "risk": "write",
+   "access": [
+    "account",
+    "key",
+    "membership"
+   ],
+   "status": "rejected",
+   "transport": "manual"
+  },
+  {
+   "id": "antv",
+   "category": "design",
+   "name": "AntV",
+   "nameEn": "AntV",
+   "summary": "把结构化数据生成为图表，并按分析场景选择适合的可视化形式。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://github.com/antvis/mcp-server-chart",
+   "risk": "write",
+   "access": [
+    "free"
+   ],
+   "status": "verified",
+   "keywords": [
+    "画图表",
+    "数据可视化",
+    "统计图",
+    "选图表",
+    "数据分析展示",
+    "流程图"
+   ],
+   "requirements": "需能运行 npx 的 Node.js 环境；图表渲染与本地资源使用按官方配置确认。",
+   "cost": "官方默认图表生成服务免费；自行部署及其他资源成本按所用环境确认。",
+   "steps": [
+    {
+     "text": "按官方 README 添加 npx @antv/mcp-server-chart 的 MCP 配置。",
+     "url": "https://github.com/antvis/mcp-server-chart"
+    },
+    {
+     "text": "需要图表选择指导时按官方 Skill 仓库安装，重载 Agent。",
+     "url": "https://github.com/antvis/mcp-server-chart"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "metaso",
+   "category": "search",
+   "name": "秘塔 AI 搜索",
+   "summary": "搜索网页并读取内容，为研究和问答提供外部资料。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://metaso.cn/search-api/playground",
+   "risk": "read",
+   "access": [
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://metaso.cn/api/mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的秘塔Key>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "kuaidi100",
+   "category": "life",
+   "name": "快递100",
+   "nameEn": "Kuaidi100",
+   "summary": "查询物流轨迹、预估运费与时效，并支持获授权的上门取件下单。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://api.kuaidi100.com/document/how-to-use-mcp-service",
+   "risk": "payment",
+   "access": [
+    "key",
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "看物流",
+    "查快递",
+    "上门取件",
+    "寄快递",
+    "查运费"
+   ],
+   "aliases": [
+    "快递100"
+   ],
+   "requirements": "查询需快递100账号及 Key；真实上门取件还需商务完成 Key 加白。该 MCP 可创建寄件订单，运费线下支付，不能因未在线扣款就按只读处理。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "登录官方 API 管理后台取得自己的授权 Key。",
+     "url": "https://api.kuaidi100.com/blogroll/kuaidi100-mcp-ai-agent-pickup-api"
+    },
+    {
+     "text": "要寄件时先联系商务开通加白，按本人获授权的 SSE 配置连接；通用查询 HTTP 配置不能当作已开通寄件。",
+     "url": "https://api.kuaidi100.com/blogroll/kuaidi100-mcp-ai-agent-pickup-api"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://api.kuaidi100.com/mcp/streamable?key=<你的快递100Key>",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "pushplus",
+   "category": "office",
+   "name": "pushplus 推送加",
+   "summary": "向微信、邮箱等渠道推送消息，管理订阅设置并发起积分提现。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://www.pushplus.plus/doc/guide/mcp.html",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "niutrans",
+   "category": "search",
+   "name": "小牛翻译",
+   "summary": "翻译文本，并查询支持的语言名称与代码。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/NiuTrans/MCP-TextTranslation",
+   "risk": "read",
+   "access": [
+    "key",
+    "free"
+   ],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "aippt",
+   "category": "design",
+   "name": "AiPPT",
+   "summary": "从主题、文本、文档或链接生成演示文稿，并下载 PPTX 文件。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://open.aippt.cn/docs/zh/claw/docs.html",
+   "risk": "write",
+   "access": [
+    "apply",
+    "key"
+   ],
+   "status": "rejected",
+   "transport": "guide"
+  },
+  {
+   "id": "meituhub",
+   "category": "design",
+   "name": "美图 MeituHub",
+   "nameEn": "MeituHub",
+   "summary": "用命令行调用图片、视频和音频创作能力，支持本地批量处理。",
+   "types": [
+    "cli"
+   ],
+   "url": "https://www.meituhub.com/zh-cn/docs?id=150",
+   "risk": "write",
+   "access": [
+    "key",
+    "membership"
+   ],
+   "status": "verified",
+   "keywords": [
+    "批量修图",
+    "生成图片",
+    "做视频",
+    "处理音频",
+    "本地媒体处理"
+   ],
+   "requirements": "需要 MeituHub 账号、Access Key 与 Secret Key；图片和视频等能力的额度与费用按所选服务确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方文档安装 meitu-cli，在本地配置凭据或使用官方支持的环境变量，然后检查认证状态。",
+     "url": "https://www.meituhub.com/zh-cn/docs?id=150"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "guosen",
+   "category": "finance",
+   "name": "国信证券小信",
+   "nameEn": "Guosen Securities Xiaoxin",
+   "summary": "查询宏观、行情与财务数据，进行基金对比、选股和 ETF 筛选。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://www.guosen.com.cn/gs/xxskills/index.html",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "股票",
+    "选股",
+    "基金对比",
+    "ETF筛选",
+    "宏观行情"
+   ],
+   "requirements": "面向金融数据查询，官方页面提供手机号验证码登录和 API Key；页面标注限时免费，具体额度及后续费用以官方为准。",
+   "steps": [
+    {
+     "text": "在小信 Skills 中心使用手机号验证码注册或登录，领取个人 API Key。",
+     "url": "https://www.guosen.com.cn/gs/xxskills/index.html"
+    },
+    {
+     "text": "选择已开放的行情或财务数据技能，点击「下载 Skill」，按使用说明在 Agent 中安装并配置 API Key；「敬请期待」项目暂不可用。",
+     "url": "https://www.guosen.com.cn/gs/xxskills/index.html"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "cloudbase",
+   "category": "cloud",
+   "name": "腾讯云开发 CloudBase",
+   "nameEn": "Tencent CloudBase",
+   "summary": "管理云数据库、云函数、存储和应用部署，并提供开发工作流。",
+   "types": [
+    "mcp",
+    "skill",
+    "cli"
+   ],
+   "url": "https://docs.cloudbase.net/ai/cloudbase-ai-toolkit/",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "部署小程序",
+    "云函数",
+    "云数据库",
+    "应用部署",
+    "开发后端"
+   ],
+   "requirements": "需腾讯云 CloudBase 账号及环境权限；支持的远程客户端走 OAuth，底层数据库、函数和部署费用独立核实。",
+   "cost": "CloudBase 有免费额度，超出额度按产品规则计费；MCP 工具开源不等于所有云资源免费。",
+   "steps": [
+    {
+     "text": "按官方远程 MCP 指南添加服务并完成 OAuth 授权。",
+     "url": "https://github.com/TencentCloudBase/CloudBase-AI-ToolKit"
+    },
+    {
+     "text": "确认当前云环境；按需要选择官方 Skill 或客户端插件，避免重复接入。",
+     "url": "https://github.com/TencentCloudBase/CloudBase-AI-ToolKit"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "国内站",
+     "note": "国内 CloudBase 账号和环境；交互客户端可通过 OAuth 授权",
+     "url": "https://tcb-api.cloud.tencent.com/mcp/v1",
+     "transport": "http"
+    },
+    {
+     "label": "国际站",
+     "note": "国际站账号和环境，与国内站账户及凭据不互通；国际站不提供文档数据库工具",
+     "url": "https://tcb-api.tencentcloud.com/mcp/v1",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "greptimedb",
+   "category": "cloud",
+   "name": "GreptimeDB",
+   "summary": "查询和分析时序、日志与链路数据，并可按配置管理数据流水线。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://docs.greptime.cn/user-guide/integrations/mcp/",
+   "risk": "write",
+   "access": [],
+   "status": "rejected",
+   "transport": "stdio"
+  },
+  {
+   "id": "milvus",
+   "category": "cloud",
+   "name": "Milvus／Zilliz",
+   "nameEn": "Milvus / Zilliz",
+   "summary": "检索向量数据，查询数据库结构，并管理集合和数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://milvus.io/docs/milvus_and_mcp.md",
+   "risk": "write",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "向量检索",
+    "查集合",
+    "管理向量数据",
+    "查数据库结构"
+   ],
+   "requirements": "需要已经运行、可访问的本地或远程 Milvus 实例，以及 Python 3.10+、uv；不是安装 MCP 就会自动得到数据库。认证 Token 取决于实例配置，托管和自建成本分别确认，因此不统一标成免费或必须 API Key。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方仓库克隆服务代码并安装所需运行环境，准备自己的实例 URI；需要认证时在本地填写 Token。",
+     "url": "https://github.com/zilliztech/mcp-server-milvus"
+    },
+    {
+     "text": "按 README 的客户端配置启动本地 MCP，把示例仓库绝对路径和 Milvus 连接参数换成实际值，不直接照抄别人的路径。",
+     "url": "https://github.com/zilliztech/mcp-server-milvus"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "apisix",
+   "category": "cloud",
+   "name": "API7 APISIX",
+   "nameEn": "API7 APISIX",
+   "summary": "查询和管理 API 网关路由、上游、插件、消费者与证书配置。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.api7.ai/apisix/reference/apisix-mcp",
+   "risk": "write",
+   "access": [
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "API网关",
+    "配置路由",
+    "管理插件",
+    "上游服务",
+    "管理证书"
+   ],
+   "requirements": "需已运行且可访问的 APISIX、Admin API 地址与管理员 Key，以及 Node.js/npx；不是仅安装 MCP 就会部署网关。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "先按 APISIX 官方入门配置网关，确认 Admin API 的访问地址和权限。",
+     "url": "https://github.com/api7/apisix-mcp"
+    },
+    {
+     "text": "按下方环境变量填写实际网关端口、Admin API 路径和 Key，不沿用公开示例密钥。",
+     "url": "https://github.com/api7/apisix-mcp"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "higress",
+   "category": "cloud",
+   "name": "Higress",
+   "nameEn": "Higress",
+   "summary": "通过 MCP 查询和管理 Higress 网关的路由、服务与配置。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/higress-group/higress-ops-mcp-server",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "API网关",
+    "配置路由",
+    "管理服务",
+    "网关运维"
+   ],
+   "requirements": "需要可访问的 Higress Console、对应控制台账号和自行运行的 MCP 服务。这里的账号是网关控制台凭据，不一定是云账号；网关和模型费用取决于所选部署。",
+   "steps": [
+    {
+     "text": "先准备 Higress Console 的地址和访问权限，按官方仓库部署 MCP 服务。",
+     "url": "https://github.com/higress-group/higress-ops-mcp-server"
+    },
+    {
+     "text": "依仓库示例在本地配置 HIGRESS_URL、HIGRESS_USERNAME、HIGRESS_PASSWORD；示例客户端的模型密钥是另一个要求，不等于网关登录凭据。",
+     "url": "https://github.com/higress-group/higress-ops-mcp-server/blob/main/.env.example"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "esp-rainmaker",
+   "category": "cloud",
+   "name": "乐鑫 ESP RainMaker",
+   "nameEn": "Espressif ESP RainMaker",
+   "summary": "查询和控制物联网设备，设置设备参数并管理自动化日程。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://mcp.espressif.com/",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "智能家居",
+    "控制设备",
+    "物联网",
+    "设备参数",
+    "自动化日程"
+   ],
+   "requirements": "本地部署需 Python 3.10+、uv，并先运行 esp-rainmaker-cli login；账号中应已有设备，MCP 不负责设备配网。远程路径按官网授权。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "选择官方远程服务并完成客户端授权，或按仓库说明准备本地运行环境。",
+     "url": "https://github.com/espressif/esp-rainmaker-mcp"
+    },
+    {
+     "text": "本地路径先登录 RainMaker CLI 并确认已有设备，再添加对应 MCP 配置。",
+     "url": "https://github.com/espressif/esp-rainmaker-mcp"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "RainMaker",
+     "note": "管理 RainMaker 设备；按官方说明完成账户授权",
+     "url": "https://mcp.rainmaker.espressif.com/api/mcp",
+     "transport": "http"
+    },
+    {
+     "label": "乐鑫文档",
+     "note": "检索乐鑫文档；每用户每小时 40 次、每日 200 次",
+     "url": "https://mcp.espressif.com/docs",
+     "transport": "http"
+    },
+    {
+     "label": "组件注册表",
+     "note": "搜索 ESP-IDF 组件与示例；独立服务，按官方说明接入",
+     "url": "https://components.espressif.com/mcp",
+     "transport": "http"
+    },
+    {
+     "label": "ESP-VISION",
+     "note": "查询视觉开发 API；独立服务，按官方说明接入",
+     "url": "https://mcp.vision.espressif.com",
+     "transport": "http"
+    },
+    {
+     "label": "工程技术支持",
+     "note": "乐鑫工程技术支持；独立服务，按官方说明接入",
+     "url": "https://ts-mcp.espressif.com/mcp",
+     "transport": "http"
+    },
+    {
+     "label": "ESP Pilot",
+     "note": "ESP 多媒体应用开发；独立服务，按官方说明接入",
+     "url": "https://mcp.esp-pilot.espressif.com/mcp",
+     "transport": "http"
+    }
+   ]
+  },
+  {
+   "id": "tidb",
+   "category": "cloud",
+   "name": "TiDB",
+   "nameEn": "TiDB",
+   "summary": "用自然语言查询和修改数据库，管理表结构与数据库用户。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.pingcap.com/zh/ai/tidb-mcp-claude-desktop/",
+   "risk": "write",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "查数据库",
+    "执行SQL",
+    "改表结构",
+    "数据库用户",
+    "数据查询"
+   ],
+   "requirements": "需要可访问的 TiDB 实例、连接参数和数据库权限，以及 Python 3.10+、uv。官方示例可用 TiDB Cloud Starter 免费层，该路径需云账号；自建实例的登录和成本另行确认，不能把所有部署标成免费。",
+   "cost": "官方接入示例可使用免费的 TiDB Cloud Starter 实例；自建或其他云部署的费用另按实际环境核对。",
+   "steps": [
+    {
+     "text": "按官方指引准备 TiDB 实例和最小所需数据库权限；使用 Cloud Starter 时先确认当前免费层限额。",
+     "url": "https://docs.pingcap.com/zh/ai/tidb-mcp-claude-desktop/"
+    },
+    {
+     "text": "按指引安装并配置 MCP，在本地填写数据库地址、端口、用户名与密码；不要把示例值当成可用账号。",
+     "url": "https://docs.pingcap.com/zh/ai/tidb-mcp-claude-desktop/"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "dolphindb",
+   "category": "cloud",
+   "name": "DolphinDB",
+   "summary": "把数据库函数接为 MCP 工具，执行数据分析、指标选股和策略回测。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.dolphindb.cn/zh/mcp/mcp_use_guide.html",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "rejected",
+   "transport": "manual"
+  },
+  {
+   "id": "tapd",
+   "category": "office",
+   "name": "腾讯 TAPD",
+   "nameEn": "Tencent TAPD",
+   "summary": "查询和管理需求、任务、缺陷、迭代及评论。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11474",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "需求管理",
+    "缺陷跟踪",
+    "项目迭代",
+    "查任务",
+    "写评论"
+   ],
+   "requirements": "需 uv，使用 TAPD 个人访问令牌或 API 账号密码二选一，操作限账号已有项目权限。普通成员能否自行取得所需凭证、管理员开通范围及企业版要求，所引官方 README 未说明，接入前核实组织 API 权限。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在 TAPD 个人设置创建访问令牌并在本地保存。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/mcp-server-tapd"
+    },
+    {
+     "text": "按官方下方 uvx 配置添加服务；只有确实需发送企业微信消息时才配置可选 webhook。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/mcp-server-tapd"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "tencent-tca",
+   "category": "cloud",
+   "name": "腾讯云代码分析 TCA",
+   "nameEn": "Tencent Cloud Code Analysis (TCA)",
+   "summary": "发起代码分析，查询代码质量、安全缺陷与分析报告。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11709",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "代码审查",
+    "质量检查",
+    "安全缺陷",
+    "分析代码",
+    "查扫描报告"
+   ],
+   "requirements": "需 TCA 用户名与个人令牌；本地开发文档要求 Node.js 22+，项目访问受账号权限限制。",
+   "cost": "腾讯云页面称托管 MCP 连接后可免费调用和在线测试；相关产品及资源费用另按实际规则确认。",
+   "steps": [
+    {
+     "text": "在 TCA 个人中心获取用户名和个人令牌。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/tca-mcp-server"
+    },
+    {
+     "text": "按官方 npx 配置填写 TCA_TOKEN、TCA_USER_NAME 并启动 MCP。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/tca-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "tdesign",
+   "category": "cloud",
+   "name": "腾讯 TDesign",
+   "nameEn": "Tencent TDesign",
+   "summary": "检索组件列表、文档、DOM 结构和版本变更，辅助界面开发。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11721",
+   "color": "#0052D9",
+   "risk": "read",
+   "access": [
+    "free"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查组件",
+    "组件文档",
+    "前端开发",
+    "DOM结构",
+    "组件更新"
+   ],
+   "requirements": "需 Node.js/npx；开发文档说明缺少本地组件仓库时可能自动克隆组件源码，先确认工作目录和磁盘空间。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方 README 添加下方 npx 配置。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/tdesign-mcp-server"
+    },
+    {
+     "text": "若需本地源码分析，按仓库说明在独立目录准备对应框架组件仓库。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/tdesign-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "coding",
+   "category": "cloud",
+   "name": "腾讯 CODING DevOps",
+   "nameEn": "Tencent CODING DevOps",
+   "summary": "管理研发项目、工作项、代码仓库与合并请求。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11722",
+   "color": "#252B3A",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "研发管理",
+    "代码托管",
+    "项目工作项",
+    "合并请求",
+    "DevOps"
+   ],
+   "requirements": "需 Node.js/npx 与 CODING 个人令牌；只能访问令牌获授权的项目和代码仓库。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在 CODING 准备仅授予所需项目权限的个人令牌。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/coding_devops_mcp_server"
+    },
+    {
+     "text": "将 CODING_TOKEN 在本地填入下方配置，按官方 README 启动服务。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/coding_devops_mcp_server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "dnspod",
+   "category": "cloud",
+   "name": "腾讯 DNSPod",
+   "nameEn": "Tencent DNSPod",
+   "summary": "查询与管理 DNS 域名，读取解析记录和解析用量。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11743",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "域名解析",
+    "DNS记录",
+    "域名管理",
+    "解析用量"
+   ],
+   "requirements": "需要腾讯云账号及 SecretId/SecretKey，并有目标 DNSPod 域名的操作权限；本地需要 Python 环境与官方包。MCP 安装不会授予域名权限，也不能据此认定域名及云资源免费。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在腾讯云账号中准备最小所需访问权限，并在本地保存密钥；优先使用受限子账号。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11743"
+    },
+    {
+     "text": "按官方说明安装 mcp-server-dnspod，再配置 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY；示例使用 uv run，先确认包在该运行环境可找到。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11743"
+    },
+    {
+     "text": "先按官方页面运行 pip install mcp-server-dnspod，再使用下方 uv run 配置；地域应与实际业务一致。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11743"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "hunyuan-image",
+   "category": "design",
+   "name": "腾讯混元生图",
+   "nameEn": "Tencent Hunyuan Image",
+   "summary": "生成图片、图生图、扩图与清晰度增强。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11765",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "画图",
+    "生成图片",
+    "以图生图",
+    "图片扩边",
+    "图片变清晰",
+    "做海报"
+   ],
+   "requirements": "需要腾讯云账号、已开通且仍可用的混元生图服务、具备相应权限的 SecretId / SecretKey 和 Docker。接口按产品规则计费，调用前确认剩余额度及迁移状态。",
+   "steps": [
+    {
+     "text": "先在腾讯云确认混元生图服务是否可开通及计费状态，并在访问管理控制台获取具备所需权限的密钥。",
+     "url": "https://cloud.tencent.com/document/product/1668/90896"
+    },
+    {
+     "text": "按 aiart 源码 README 构建 Docker 镜像，在本地 .env 配置密钥和地域；启动时将容器的 9000 端口映射到本机，例如 docker run -it -p 127.0.0.1:9000:9000 --env-file .env mcp-server-aiart:latest。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/aiart"
+    },
+    {
+     "text": "按源码说明在 MCP 客户端配置 http://127.0.0.1:9000/sse；如果修改了容器端口，需同步调整端口映射和地址。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/aiart"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "yuanbao-search",
+   "category": "search",
+   "name": "腾讯元宝搜索",
+   "nameEn": "Tencent Yuanbao Search",
+   "summary": "检索实时网页与垂直信息，可限定站点、时效和结果数量。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11764",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "联网搜索",
+    "查实时网页",
+    "限定网站搜索",
+    "垂直信息"
+   ],
+   "requirements": "需要腾讯云元宝搜索服务 API Key；免费额度和产品版本按腾讯云控制台确认。",
+   "cost": "免费额度与规则需登录腾讯云元宝搜索活动专区查看；调用规则按所开版本确认。",
+   "steps": [
+    {
+     "text": "按腾讯云官方指南取得服务 API Key，在本地按 Streamable HTTP 方式添加服务。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11764"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://api.wsa.cloud.tencent.com/Mcp",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的元宝搜索APIKey>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tencent-wedata",
+   "category": "cloud",
+   "name": "腾讯 WeData 指标语义层",
+   "nameEn": "Tencent WeData Semantic Layer",
+   "summary": "通过企业元数据与语义层检索数据资产和查询业务数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11763",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "key",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "找数据资产",
+    "查询指标",
+    "业务数据",
+    "企业元数据",
+    "语义查询"
+   ],
+   "requirements": "面向已有 WeData 业务数据和指标的账号；需要 SecretId/SecretKey、实际开通地域、WeData 权限及目标指标调用权限。MCP 的免费调用说明不等于底层 WeData 产品免费。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "确认密钥所属 UIN 已开通 WeData，并获准查询目标范围的指标；UIN 是账号要求，不要凭空增加 UIN 请求头。",
+     "url": "https://cloud.tencent.com/document/product/1267/126220"
+    },
+    {
+     "text": "从指标语义层文档选实际地域的服务 URL，保留 TENCENTCLOUD_SECRET_ID、TENCENTCLOUD_SECRET_KEY、TENCENTCLOUD_REGION 三个请求头；不要混用另一种 WeData Server 的端点及连字符请求头。",
+     "url": "https://cloud.tencent.com/document/product/1267/126220"
+    },
+    {
+     "text": "下方 URL 使用官方广州地域示例。若开通其他地域，URL 中的 ap-guangzhou 和 TENCENTCLOUD_REGION 必须一并替换为实际地域。",
+     "url": "https://cloud.tencent.com/document/product/1267/126220"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "默认服务",
+     "url": "https://api-ap-guangzhou.wedata.cloud.tencent.com/api/mcp/v1/metric",
+     "transport": "http",
+     "headers": {
+      "TENCENTCLOUD_SECRET_ID": "<你的SecretId>",
+      "TENCENTCLOUD_SECRET_KEY": "<你的SecretKey>",
+      "TENCENTCLOUD_REGION": "<你的WeData地域>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "tencent-cos",
+   "category": "cloud",
+   "name": "腾讯云对象存储 COS",
+   "nameEn": "Tencent Cloud Object Storage (COS)",
+   "summary": "上传、下载和检索云端文件，处理图片、视频与文档。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/Tencent/cos-mcp",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "上传文件",
+    "下载文件",
+    "图片处理",
+    "文档处理",
+    "云端存储"
+   ],
+   "requirements": "需 Node.js/npx、腾讯云 SecretId/SecretKey、已有 COS Bucket 与 Region；存储、请求及流量费用按资源核实。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在腾讯云控制台取得具备目标存储桶权限的密钥，确认 Bucket 完整名称与地域。",
+     "url": "https://github.com/Tencent/cos-mcp"
+    },
+    {
+     "text": "按官方下方命令参数填本地凭据，勿把实际密钥提交到仓库。",
+     "url": "https://github.com/Tencent/cos-mcp"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "tencent-cls",
+   "category": "cloud",
+   "name": "腾讯云日志服务 CLS",
+   "nameEn": "Tencent Cloud Log Service (CLS)",
+   "summary": "搜索和分析日志、查询监控指标与告警记录。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/document/product/614/118699",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查日志",
+    "排查告警",
+    "监控指标",
+    "日志分析"
+   ],
+   "requirements": "需 Node.js/npx、腾讯云 API 密钥及日志资源权限；日志查询额度和产品费用按账号确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "准备有目标日志权限的 SecretId/SecretKey。",
+     "url": "https://github.com/Tencent/cls-mcp-server"
+    },
+    {
+     "text": "按官方 README 设置 TRANSPORT=stdio 及本地环境变量；时区应与业务查询一致。",
+     "url": "https://github.com/Tencent/cls-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "volc-bytehouse",
+   "category": "cloud",
+   "name": "火山引擎 ByteHouse",
+   "nameEn": "Volcengine ByteHouse",
+   "summary": "查询数据库与表结构，执行数据查询及 DML、DDL 语句。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_bytehouse",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "执行SQL",
+    "查询数据",
+    "改表结构",
+    "数据库管理"
+   ],
+   "requirements": "需 uv、可访问的 ByteHouse 实例和数据库账号；凭据权限、网络及实例费用按部署确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方仓库准备实例主机、端口、账号密码与 TLS 设置。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_bytehouse"
+    },
+    {
+     "text": "填入下方环境变量并用 uvx 启动 MCP，保留安全连接设置。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_bytehouse"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "volc-veimagex",
+   "category": "design",
+   "name": "火山引擎 veImageX",
+   "nameEn": "Volcengine veImageX",
+   "summary": "查询和上传图片资产，生成图片、增强画质、扩图与文字识别。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_veimagex",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "生成图片",
+    "提升画质",
+    "图片扩边",
+    "图片识字",
+    "上传图片"
+   ],
+   "requirements": "需 uv、火山引擎 AK/SK、已开通的 veImageX Service ID 和域名；图片处理与模型额度需另行确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "在控制台确认服务、地域和授权，准备 Service ID 与域名。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_veimagex"
+    },
+    {
+     "text": "按下方官方 uvx 配置填写本地环境变量。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_veimagex"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "volc-browser-use",
+   "category": "cloud",
+   "name": "火山引擎 veFaaS Browser-Use",
+   "nameEn": "Volcengine veFaaS Browser-Use",
+   "summary": "发起云端浏览器操作任务，查询任务状态和结果。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_vefaas_browser_use",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "浏览器自动化",
+    "云端操作网页",
+    "查浏览器任务",
+    "网页任务"
+   ],
+   "requirements": "需 uv 和已经部署的 veFaaS Browser-Use 服务 Endpoint；服务计算资源与网络费用按部署确认。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方仓库先部署或取得自己有权限的 Browser-Use 服务入口。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_vefaas_browser_use"
+    },
+    {
+     "text": "将 BROWSER_USE_ENDPOINT 填入本地配置，用官方 uvx 命令启动 MCP。",
+     "url": "https://github.com/volcengine/mcp-server/tree/main/server/mcp_server_vefaas_browser_use"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "xfyun",
+   "category": "cloud",
+   "name": "讯飞云",
+   "nameEn": "iFLYTEK Cloud",
+   "summary": "管理讯飞应用与用量，调用语音、OCR、翻译、图片和数字人等能力。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://www.xfyun.cn/xfyun-cli/doc",
+   "color": "#2864F0",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "语音识别",
+    "文字识别",
+    "翻译",
+    "数字人",
+    "应用用量",
+    "语音合成"
+   ],
+   "requirements": "需要 Node.js 18 以上和讯飞开放平台账号；CLI 令牌在控制台创建，应用和各能力需分别开通。",
+   "cost": "CLI 不承诺免费额度；需查看目标能力是否有免费试用或套餐，以及是否需要购买服务量。",
+   "steps": [
+    {
+     "text": "按官方指南安装 CLI 与可选 Skill，在本地创建并配置 CLI 访问令牌。",
+     "url": "https://www.xfyun.cn/xfyun-cli/doc"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun-bailian",
+   "category": "cloud",
+   "name": "阿里云百炼",
+   "nameEn": "Alibaba Cloud Model Studio",
+   "summary": "调用图像、视频等模型能力，管理百炼应用、任务和平台资源。",
+   "types": [
+    "skill",
+    "cli"
+   ],
+   "url": "https://docs.agent.bailian.aliyun.com/en/bailian-cli/getting-started/installation",
+   "color": "#FF6A00",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "调用大模型",
+    "生成图像",
+    "生成视频",
+    "管理模型任务",
+    "百炼应用"
+   ],
+   "requirements": "需 Node.js 18.17+；原生 MCP、账号操作及训练部署等能力目前要求阿里云中国站账号，国际站不能直接套用。模型调用可能计费。",
+   "cost": "标准 API Key 模型调用按量计费并含新用户免费额度；Token Plan 按订阅额度扣除，具体模型与价格以官方为准。",
+   "steps": [
+    {
+     "text": "按官方 npm 命令安装 bailian-cli，依 CLI 引导完成本地认证。",
+     "url": "https://github.com/modelstudioai/cli"
+    },
+    {
+     "text": "按目标模型或平台操作确认中国站资格、权限和费用，按需安装官方 Skill。",
+     "url": "https://github.com/modelstudioai/cli"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "ctrip-business",
+   "category": "life",
+   "name": "携程商旅",
+   "nameEn": "Trip.Biz",
+   "summary": "查询差旅政策、机票酒店与行程方案，读取差旅和合规数据。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://openapi.ctripbiz.com/#/advertise/mcp",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "apply"
+   ],
+   "status": "verified",
+   "keywords": [
+    "订机票",
+    "企业差旅",
+    "差旅政策",
+    "查行程",
+    "合规查询"
+   ],
+   "requirements": "面向企业客户和生态伙伴；需申请开通并确认企业数据权限。平台分标准、高级、定制层，价格和实际能力以携程商旅确认结果为准。",
+   "steps": [
+    {
+     "text": "阅读携程商旅 AI 开放平台说明，了解标准、高级和定制层的差异。",
+     "url": "https://ct.ctrip.com/thinktanks/235566117077549"
+    },
+    {
+     "text": "点击公告底部“立即申请”进入 MCP 开放平台，按页面要求申请，并向携程确认企业授权、配置和费用。",
+     "url": "https://ct.ctrip.com/thinktanks/235566117077549"
+    },
+    {
+     "text": "取得开通方案后，按照携程提供的企业专属说明将 MCP 接入企业 AI。",
+     "url": "https://openapi.ctripbiz.com/#/advertise/mcp"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "aliyun-sls",
+   "category": "cloud",
+   "name": "阿里云日志服务 SLS",
+   "nameEn": "Alibaba Cloud Simple Log Service (SLS)",
+   "summary": "检索日志项目与 LogStore，查询分析日志并诊断告警。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://help.aliyun.com/en/sls/sls-mcp-server",
+   "color": "#FF6A00",
+   "risk": "read",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查日志",
+    "日志分析",
+    "诊断告警",
+    "查LogStore"
+   ],
+   "requirements": "需要 uvx、已配置的阿里云 CLI Profile 和所需日志资源权限；日志产品费用按实际用量核对。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按阿里云文档配置本地凭据 Profile，并将其名称填入 MCP 启动参数。",
+     "url": "https://help.aliyun.com/en/sls/sls-mcp-server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "aliyun-dms",
+   "category": "cloud",
+   "name": "阿里云 DMS Agent 数据网关",
+   "nameEn": "Alibaba Cloud DMS Agent Data Gateway",
+   "summary": "发现数据库资产、查询权限与知识，按授权执行 SQL。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://help.aliyun.com/zh/dms/use-cases/migrate-from-dms-mcp-to-agent-data-gateway-mcp",
+   "color": "#FF6A00",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "找数据库",
+    "数据权限",
+    "执行SQL",
+    "数据资产",
+    "数据知识",
+    "MySQL"
+   ],
+   "requirements": "需要阿里云账号、已开通的数据网关和 Agent Access Token；数据权限、地域与费用按实际网关配置确认。",
+   "cost": "Agent 数据网关支持按访问量或实例数量计费，另有预付费方案；按访问量每个 Agent 每天最低 9.9 元，含 200 次访问，超出每次 0.05 元。",
+   "steps": [
+    {
+     "text": "按官方迁移指南配置数据源与 Agent 权限，在本地使用目标地域的 MCP 地址与 Access Token。",
+     "url": "https://help.aliyun.com/zh/dms/use-cases/migrate-from-dms-mcp-to-agent-data-gateway-mcp"
+    }
+   ],
+   "transport": "http",
+   "endpoints": [
+    {
+     "label": "杭州",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-hangzhou.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "上海",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-shanghai.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "北京",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-beijing.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "深圳",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-shenzhen.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "张家口",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-zhangjiakou.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "中国香港",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-cn-hongkong.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "新加坡",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-ap-southeast-1.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "吉隆坡",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-ap-southeast-3.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    },
+    {
+     "label": "东京",
+     "note": "选择 Agent Access Token 所在地域，使用该身份的 Bearer Token",
+     "url": "https://dgate-mcp-ap-northeast-1.aliyuncs.com/mcp/dgate",
+     "transport": "http",
+     "headers": {
+      "Authorization": "Bearer <你的AgentAccessToken>"
+     }
+    }
+   ]
+  },
+  {
+   "id": "baidu-search",
+   "category": "search",
+   "name": "百度 AI 搜索",
+   "nameEn": "Baidu AI Search",
+   "summary": "搜索实时网页、图片和视频，并按站点或结果类型筛选。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.baidu.com/doc/BAIDU_AI_SEARCH/index.html",
+   "color": "#2932E1",
+   "risk": "read",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "联网搜索",
+    "找网页",
+    "搜图片",
+    "搜视频",
+    "限定站点",
+    "搜新闻"
+   ],
+   "requirements": "获取百度 AI 搜索 MCP 配置需登录百度智能云控制台；应使用控制台提供的本人配置。公开教程涉及 API Key，但本次未确认当前独立 MCP 的具体鉴权格式、额度与价格，不套用其他产品的免费额度。",
+   "steps": [
+    {
+     "text": "从官方教程进入 MCP 广场，找到百度 AI 搜索并查看 Streamable HTTP 配置；先核对当前服务的认证字段与计费提示。",
+     "url": "https://ai.baidu.com/ai-doc/AppBuilder/amaxd2det"
+    },
+    {
+     "text": "让 Agent 按控制台实际给出的完整配置接入，不凭空拼接 URL 或认证头；发生费用前由你确认。",
+     "url": "https://cloud.baidu.com/doc/BAIDU_AI_SEARCH/index.html"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "baidu-baike",
+   "category": "search",
+   "name": "百度百科",
+   "nameEn": "Baidu Baike",
+   "summary": "查询百科词条义项、详情和秒懂百科视频。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.baidu.com/product-s/qianfan_home",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "查百科",
+    "词条释义",
+    "百科详情",
+    "秒懂视频"
+   ],
+   "requirements": "官方产品页提供百度百科 MCP 免费试用入口，但公开资料尚未确认其独立鉴权、配额和试用后资费。不能把百科 API 的 Key 要求直接套到 MCP，也不能把试用当作永久免费。",
+   "steps": [
+    {
+     "text": "从百度千帆官方产品页找到百度百科 MCP 的试用入口，在控制台核实当前账号资格、认证方式与额度。",
+     "url": "https://cloud.baidu.com/product-s/qianfan_home"
+    },
+    {
+     "text": "取得控制台针对当前服务的完整配置后再交给 Agent 接入；如后台未提供配置或仍未开放，明确停在此处，不使用猜测端点。",
+     "url": "https://cloud.baidu.com/product-s/qianfan_home"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "aliyun-oss",
+   "category": "cloud",
+   "name": "阿里云对象存储 OSS",
+   "nameEn": "Alibaba Cloud Object Storage Service",
+   "summary": "通过 MCP 查询 OSS 存储空间列表、属性、容量与文件数量。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://help.aliyun.com/zh/oss/developer-reference/oss-mcp-server-alpha",
+   "color": "#FF6A00",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查存储空间",
+    "存储容量",
+    "文件数量",
+    "OSS属性"
+   ],
+   "requirements": "需要可访问 OSS 的阿里云账号与授权凭证，Node.js 不低于 18.20.5。MCP 目前为 Alpha，只提供存储空间信息查询；OSS 资源和请求费用以产品规则为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "按官方文档准备具备目标 OSS 查询权限的 AccessKey，在本地填写下方 stdio 配置。",
+     "url": "https://help.aliyun.com/zh/oss/developer-reference/oss-mcp-server-alpha"
+    },
+    {
+     "text": "使用临时身份凭证时，按文档额外添加 OSS_SECURITY_TOKEN；需要限定地域或端点时再配置 OSS_REGION、OSS_ENDPOINT。",
+     "url": "https://help.aliyun.com/zh/oss/developer-reference/oss-mcp-server-alpha"
+    },
+    {
+     "text": "将配置加入支持本地 stdio 的 MCP 客户端并启用，服务由 npx 启动；无需把本机 HTTP 示例当成公网端点。",
+     "url": "https://help.aliyun.com/zh/oss/developer-reference/oss-mcp-server-alpha"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "oceanbase",
+   "category": "cloud",
+   "name": "OceanBase",
+   "nameEn": "OceanBase",
+   "summary": "执行数据库 SQL，查询租户与诊断信息，并支持全文、向量检索及可选记忆管理。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://github.com/oceanbase/awesome-oceanbase-mcp/tree/main/src/oceanbase_mcp_server",
+   "risk": "write",
+   "access": [],
+   "status": "verified",
+   "keywords": [
+    "执行SQL",
+    "全文检索",
+    "向量检索",
+    "租户诊断",
+    "数据库管理"
+   ],
+   "requirements": "需已有可连接的 OceanBase 实例及数据库凭证，准备 uv 和 Python 3.10 至 3.12；本地部署与云实例条件不同，云资源费用另按产品规则计算。实验性记忆功能默认关闭，不是基础 SQL 接入的必选项。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从实例或租户获取地址、端口和数据库凭证；首次验证使用已有只读账号或只读权限，确认客户端能访问数据库网络。",
+     "url": "https://www.oceanbase.com/docs/common-oceanbase-database-cn-1000000005282562"
+    },
+    {
+     "text": "按官方 PyPI 路径，将下方 uvx 配置添加到客户端，逐项替换 OB_HOST、OB_PORT、OB_USER、OB_PASSWORD 和 OB_DATABASE；使用受支持的 Python 环境。",
+     "url": "https://github.com/oceanbase/awesome-oceanbase-mcp/tree/main/src/oceanbase_mcp_server"
+    },
+    {
+     "text": "如改用源码部署，进入仓库的 src/oceanbase_mcp_server 子目录并按其 README 安装，不要将仓库根目录下的其他 MCP 组件当成同一启动入口。",
+     "url": "https://github.com/oceanbase/awesome-oceanbase-mcp/tree/main/src/oceanbase_mcp_server"
+    }
+   ],
+   "transport": "stdio"
+  },
+  {
+   "id": "tencent-postgresql",
+   "category": "cloud",
+   "name": "腾讯云数据库 PostgreSQL",
+   "nameEn": "TencentDB for PostgreSQL",
+   "summary": "查询与管理 PostgreSQL 云实例、数据库、备份及监控，并提供运维诊断 Skill。",
+   "types": [
+    "mcp",
+    "skill"
+   ],
+   "url": "https://developer.cloud.tencent.com/mcp/server/11830",
+   "color": "#2864F0",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "数据库备份",
+    "查实例",
+    "监控数据库",
+    "数据库运维",
+    "PostgreSQL诊断",
+    "慢查询"
+   ],
+   "requirements": "本地 stdio 需要 Go 1.25 以上、外网连接，以及具有 PostgreSQL API 权限的腾讯云账号 SecretId、SecretKey 和实例地域代码。实例及云托管资源可能产生费用。",
+   "cost": "实例创建、规格变更等操作可能产生资源或计费变化；具体云资源价格以腾讯云为准。",
+   "steps": [
+    {
+     "text": "按官方页面的本地 stdio 步骤克隆仓库并切换到 src/postgres，复制 .env.example 为 .env。",
+     "url": "https://developer.cloud.tencent.com/mcp/server/11830"
+    },
+    {
+     "text": "按官方示例在 .env 中设置 MCP_TRANSPORT=stdio、MCP_AUTH_MODE=request-credential、MCP_REQUEST_VALIDATE_IDENTITY=true、MCP_REQUEST_CREDENTIAL_SCOPES=pg.read、READ_ONLY=true，以及 MCP_REQUEST_SECRET_ID 和 MCP_REQUEST_SECRET_KEY。",
+     "url": "https://developer.cloud.tencent.com/mcp/server/11830"
+    },
+    {
+     "text": "将客户端配置的 command 指向本机 src/postgres/scripts/run_stdio.sh 的绝对路径，并按官方 JSON 示例填入凭证环境变量；按工具参数提供实例所在地域代码。",
+     "url": "https://developer.cloud.tencent.com/mcp/server/11830"
+    },
+    {
+     "text": "如需 Skill，按仓库说明选用巡检、慢查询诊断或运维排障技能包。",
+     "url": "https://github.com/TencentCloudCommunity/mcp-server/tree/main/src/postgres/skills"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-vectordb",
+   "category": "cloud",
+   "name": "腾讯云向量数据库 VectorDB",
+   "nameEn": "Tencent Cloud VectorDB",
+   "summary": "查询向量数据库实例列表、安全组和维护时间窗。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11771",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "向量数据库实例",
+    "查安全组",
+    "维护时间窗"
+   ],
+   "requirements": "需要腾讯云账号、SecretId 和 SecretKey 及相应 API 权限；VectorDB 实例按产品规则计费。腾讯云托管 MCP 连接后免费调用，不代表实例免费。",
+   "steps": [
+    {
+     "text": "在腾讯云控制台取得有对应产品 API 权限的 SecretId 和 SecretKey。",
+     "url": "https://console.cloud.tencent.com/cam/capi"
+    },
+    {
+     "text": "登录该服务页面，在 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY 中填写凭证，点击「连接Server」，复制生成的个人 SSE 地址。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11771"
+    },
+    {
+     "text": "在 MCP 客户端按 SSE 方式配置该个人地址并保存；调用工具时按要求提供实例所在的 region，例如广州为 ap-guangzhou。",
+     "url": "https://cloud.tencent.com/document/product/1212/123193"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-ckafka",
+   "category": "cloud",
+   "name": "腾讯云消息队列 CKafka",
+   "nameEn": "Tencent Cloud TDMQ for CKafka",
+   "summary": "查询 CKafka 主题、消息、消费分组及实例信息。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11776",
+   "color": "#2864F0",
+   "risk": "read",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "查消息队列",
+    "Kafka主题",
+    "消费组",
+    "队列实例"
+   ],
+   "requirements": "需要腾讯云账号、SecretId 和 SecretKey 及相应 API 权限；CKafka 云资源按产品规则计费。腾讯云托管 MCP 连接后免费调用，不代表实例免费。",
+   "steps": [
+    {
+     "text": "在腾讯云控制台取得有对应产品 API 权限的 SecretId 和 SecretKey。",
+     "url": "https://console.cloud.tencent.com/cam/capi"
+    },
+    {
+     "text": "登录该服务页面，在 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY 中填写凭证，点击「连接Server」，复制生成的个人 SSE 地址。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11776"
+    },
+    {
+     "text": "在 MCP 客户端按 SSE 方式配置该个人地址并保存；调用工具时按要求提供实例所在的 region，例如广州为 ap-guangzhou。",
+     "url": "https://cloud.tencent.com/document/product/1212/123193"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "tencent-redis",
+   "category": "cloud",
+   "name": "腾讯云数据库 Redis",
+   "nameEn": "TencentDB for Redis",
+   "summary": "查询 Redis 实例、备份和慢日志，创建实例及管理参数与安全组。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://cloud.tencent.com/developer/mcp/server/11755",
+   "color": "#2864F0",
+   "risk": "payment",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "缓存实例",
+    "查慢日志",
+    "数据库备份",
+    "创建缓存",
+    "改缓存参数"
+   ],
+   "requirements": "需要腾讯云账号、SecretId 和 SecretKey 及相应 API 权限；创建实例可产生费用。腾讯云托管 MCP 连接后免费调用，不代表云资源免费。",
+   "steps": [
+    {
+     "text": "在腾讯云控制台取得有对应产品 API 权限的 SecretId 和 SecretKey。",
+     "url": "https://console.cloud.tencent.com/cam/capi"
+    },
+    {
+     "text": "登录该服务页面，在 TENCENTCLOUD_SECRET_ID 和 TENCENTCLOUD_SECRET_KEY 中填写凭证，点击「连接Server」，复制生成的个人 SSE 地址。",
+     "url": "https://cloud.tencent.com/developer/mcp/server/11755"
+    },
+    {
+     "text": "在 MCP 客户端按 SSE 方式配置该个人地址并保存；调用工具时按要求提供实例所在的 region，例如广州为 ap-guangzhou。",
+     "url": "https://cloud.tencent.com/document/product/1212/123193"
+    }
+   ],
+   "transport": "manual"
+  },
+  {
+   "id": "aliyun-rds-copilot",
+   "category": "cloud",
+   "name": "阿里云 RDS Copilot",
+   "nameEn": "Alibaba Cloud RDS Copilot",
+   "summary": "查询 RDS 运维知识、SQL 优化建议和故障诊断结果。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://skills.aliyun.com/skills/alibabacloud-rds-copilot",
+   "color": "#FF6A00",
+   "risk": "read",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "SQL优化",
+    "数据库排障",
+    "RDS运维",
+    "运维知识"
+   ],
+   "requirements": "需要阿里云账号、有效 CLI 凭证和 RdsAi 调用权限；阿里云 CLI 不低于 3.3.3，并启用 rdsai 插件。当前 Skill 仅调用问答和模型查询接口，不直接创建云资源；服务可用范围和费用以产品规则为准。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从阿里云官方技能详情核对能力和源码，按页面安装方式将该技能连同配套文件加入当前 Agent。",
+     "url": "https://skills.aliyun.com/skills/alibabacloud-rds-copilot"
+    },
+    {
+     "text": "按 Skill 说明检查 CLI 版本、插件和认证状态，再进行 RDS Copilot 问答。",
+     "url": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/database/rds/alibabacloud-rds-copilot"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun-pai-dlc",
+   "category": "cloud",
+   "name": "阿里云 PAI-DLC",
+   "nameEn": "Alibaba Cloud PAI-DLC",
+   "summary": "创建、查询、更新和停止分布式训练任务，查看日志、事件与计算健康检查。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://skills.aliyun.com/skills/alibabacloud-pai-dlc-job",
+   "color": "#FF6A00",
+   "risk": "payment",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "训练大模型",
+    "分布式训练",
+    "训练日志",
+    "停止训练",
+    "计算健康检查"
+   ],
+   "requirements": "需要 PAI 工作空间、相应权限和有效 CLI 认证；阿里云 CLI 不低于 3.3.1。创建训练任务会使用公共按量计算资源或已有配额，费用按实际资源规则计算。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从阿里云官方技能详情核对能力和源码，按页面安装方式将该技能连同配套文件加入当前 Agent。",
+     "url": "https://skills.aliyun.com/skills/alibabacloud-pai-dlc-job"
+    },
+    {
+     "text": "按 Skill 说明配置地域和工作空间，核对 CLI、插件、权限与计算配额后选择任务操作。",
+     "url": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/aiml/learn/alibabacloud-pai-dlc-job"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun-dataworks",
+   "category": "cloud",
+   "name": "阿里云 DataWorks",
+   "nameEn": "Alibaba Cloud DataWorks",
+   "summary": "创建、配置和发布数据开发节点与工作流，管理资源和 UDF。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://skills.aliyun.com/skills/alibabacloud-dataworks-datastudio-develop",
+   "color": "#FF6A00",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "开发数据流",
+    "发布工作流",
+    "数据开发节点",
+    "管理UDF",
+    "数据集成"
+   ],
+   "requirements": "需要阿里云账号、有效 CLI 或 SDK 凭证、DataWorks 工作空间及对应权限。按官方说明安装 dataworks-public 插件；工作空间版本和计算资源费用另按产品规则核对。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从阿里云官方技能详情核对能力和源码，按页面安装方式将该技能连同配套文件加入当前 Agent。",
+     "url": "https://skills.aliyun.com/skills/alibabacloud-dataworks-datastudio-develop"
+    },
+    {
+     "text": "按 Skill 说明核对工作空间与权限，并安装 dataworks-public 插件；执行发布前确认目标环境与工作流变更。",
+     "url": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/analyticscomputing/dide/alibabacloud-dataworks-datastudio-develop"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun-lindorm",
+   "category": "cloud",
+   "name": "阿里云 Lindorm",
+   "nameEn": "Alibaba Cloud Lindorm",
+   "summary": "管理多模数据库实例，分析监控、性能和连接问题，辅助 SQL 与检索开发。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://skills.aliyun.com/skills/alibabacloud-lindorm-agent-skill",
+   "color": "#FF6A00",
+   "risk": "payment",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "多模数据库",
+    "数据库监控",
+    "连接排障",
+    "性能分析",
+    "检索开发"
+   ],
+   "requirements": "需要阿里云账号、有效 CLI 凭证及 Lindorm 和监控等目标操作权限；数据库连接和 SQL 操作另需相应网络与数据库权限。创建、扩容及变更付费类型可能产生费用。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从阿里云官方技能详情核对能力和源码，按页面安装方式将该技能连同配套文件加入当前 Agent。",
+     "url": "https://skills.aliyun.com/skills/alibabacloud-lindorm-agent-skill"
+    },
+    {
+     "text": "按 Skill 说明准备 aliyun CLI 和 lindorm 插件，核对实例地域、认证及目标操作权限。",
+     "url": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/database/hitsdb/alibabacloud-lindorm-agent-skill"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "aliyun-ims",
+   "category": "design",
+   "name": "阿里云智能媒体服务 IMS",
+   "nameEn": "Alibaba Cloud Intelligent Media Services",
+   "summary": "提取视频字幕并翻译，支持语音合成和配音替换。",
+   "types": [
+    "skill"
+   ],
+   "url": "https://skills.aliyun.com/skills/alibabacloud-video-translation",
+   "color": "#FF6A00",
+   "risk": "write",
+   "access": [
+    "account"
+   ],
+   "status": "verified",
+   "keywords": [
+    "翻译视频",
+    "提取字幕",
+    "视频配音",
+    "替换配音",
+    "语音合成"
+   ],
+   "requirements": "需要阿里云账号、有效 CLI 认证、IMS 相关权限及可用的视频素材地址；本地素材需按流程上传到 OSS。字幕提取与视频翻译使用不同地址格式，媒体处理、存储和流量费用按产品规则核对。",
+   "cost": "所查官方接入资料未能确认该工具的具体调用费用和免费额度；实际费用按官方产品规则核实。",
+   "steps": [
+    {
+     "text": "从阿里云官方技能详情核对能力和源码，按页面安装方式将该技能连同配套文件加入当前 Agent。",
+     "url": "https://skills.aliyun.com/skills/alibabacloud-video-translation"
+    },
+    {
+     "text": "按 Skill 说明确认字幕翻译或语音翻译模式、语言和素材地址，核对 CLI、插件与认证后再提交任务。",
+     "url": "https://github.com/aliyun/alibabacloud-aiops-skills/tree/master/skills/mediaservices/ice/alibabacloud-video-translation"
+    }
+   ],
+   "transport": "guide"
+  },
+  {
+   "id": "volcengine-vod",
+   "category": "design",
+   "name": "火山引擎视频点播",
+   "nameEn": "Volcengine VOD",
+   "summary": "通过 MCP 裁剪、拼接视频，添加字幕并处理媒资。",
+   "types": [
+    "mcp"
+   ],
+   "url": "https://docs.volcengine.com/docs/video_on_demand/VODMCPAccessGuide",
+   "color": "#185BFF",
+   "risk": "write",
+   "access": [
+    "account",
+    "key"
+   ],
+   "status": "verified",
+   "keywords": [
+    "剪视频",
+    "视频剪辑",
+    "视频拼接",
+    "裁剪视频",
+    "加字幕"
+   ],
+   "requirements": "需要火山引擎实名认证账号、访问密钥、已开通的视频点播服务和点播空间；本地运行需 uvx。视频处理、存储及流量可能产生费用。",
+   "cost": "MCP 开源工具及协议层不额外收费；视频点播的存储、云剪辑、其他处理和流量按资源使用计费。云端部署还涉及 API 网关和函数服务费用。",
+   "steps": [
+    {
+     "text": "开通视频点播并创建空间，获取火山引擎 Access Key 和 Secret Key。",
+     "url": "https://docs.volcengine.com/docs/video_on_demand/VODMCPAccessGuide"
+    },
+    {
+     "text": "按官方本地模式配置 uvx、密钥及空间名称；edit 分组提供剪辑工具。",
+     "url": "https://github.com/volcengine/mcp-server/blob/main/server/mcp_server_vod/README_zh.md"
+    }
+   ],
+   "transport": "stdio"
+  }
+ ]
+}
