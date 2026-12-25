@@ -1,5 +1,5 @@
 import { directiveText, documentsForProject, projectMember, readRequest, SHARED_LIBRARY, sharedUpdate } from './company'
-import type { AgentTrace, ApprovalRequest, Citation } from './types'
+import type { AgentTrace, ApprovalRequest, Citation, PauseDecision, PauseRequest } from './types'
 import { credentialText, mcpWork, selectedConnection, connectionRequest, serviceSetupHint } from './mcp'
 import { requestService, launchOption, executeService } from './services'
 import { directWork } from './initiative'
@@ -15,6 +15,7 @@ import {
   useCallback,
 } from 'react'
 import { conversation, exchangeToSave, updateMessages } from './conversation'
+import { appendThinkingStep } from './thinkingTimeline'
 import { useWorkspace } from './workspace'
 import { standingStyle, explicitMemory, learnFromUser, workingContext, recallContext } from './mind'
 import { goalRequest, softwareRequest, type SoftwareRequest } from './intent'
@@ -42,12 +43,36 @@ import {
   type SettingsTab,
   type ExecMode,
 } from './types'
-import { archiveOp, call, desktopOp, streamReply, resolveApproval, copyText, sendSystemNotification, pluginOp, voiceOp, type VoiceControlEvent } from './api'
+import {
+  agentCommand,
+  archiveOp,
+  call,
+  desktopOp,
+  streamReply,
+  streamThreadLive,
+  resolveApproval,
+  requestPause,
+  resumePause,
+  rollbackFileOp,
+  redoFileOp,
+  copyText,
+  sendSystemNotification,
+  pluginOp,
+  voiceOp,
+  type ThreadLiveState,
+  type VoiceControlEvent,
+} from './api'
 import { localReply, makePrompt } from './assistant'
 import { clock, dateKey } from './time'
-import { readAttachment } from './files'
+import { isImageAttachment, readAttachment } from './files'
 import { computeContextUsage, contextBudgetForWindow, resolveProviderContextLimit, type ThreadUsageRecord } from './contextUsage'
 import { deliverTaskNotification, loadPrefs, savePrefs, type AppPrefs } from './prefs'
+import {
+  loadPausePolicy,
+  savePausePolicy,
+  subscribePausePolicy,
+  type PausePolicy,
+} from './pauseControl'
 
 const THREAD_USAGE_KEY = 'oc:thread-usage'
 
@@ -225,7 +250,11 @@ export function useController() {
   const [readScope, setReadScope] = useState<string | null>(null)
   const reading = readScope === w.scope
   const [replyStep, setReplyStep] = useState('')
-  const [draftReply, setDraftReply] = useState<{ question: string; msg: Message } | null>(null)
+  const [draftReply, setDraftReply] = useState<{
+    question: string
+    msg: Message
+    activeThinkingStep?: number | null
+  } | null>(null)
   const [threadUsage, setThreadUsage] = useState<Record<string, ThreadUsageRecord>>(loadThreadUsage)
   const updateThreadUsage = useCallback(
     (fn: (prev: Record<string, ThreadUsageRecord>) => Record<string, ThreadUsageRecord>) => {
@@ -244,6 +273,16 @@ export function useController() {
   const updatePrefs = useCallback((patch: Partial<AppPrefs>) => {
     setPrefs(savePrefs(patch))
   }, [])
+  const [pausePolicy, setPausePolicy] = useState<PausePolicy>(loadPausePolicy)
+  useEffect(() => subscribePausePolicy(setPausePolicy), [])
+  const updatePausePolicy = useCallback((patch: Partial<PausePolicy>) => {
+    setPausePolicy(savePausePolicy(patch))
+  }, [])
+  const activeSessionIdRef = useRef('')
+  const abortSaveRef = useRef(false)
+  const [pauseRequested, setPauseRequested] = useState(false)
+  const [pendingPause, setPendingPause] = useState<PauseRequest | null>(null)
+  const [rolledBackSnapshots, setRolledBackSnapshots] = useState<Record<string, boolean>>({})
   const nativeNotify = useCallback(
     (title: string, body: string, silent: boolean) =>
       sendSystemNotification(title, body, silent)
@@ -258,12 +297,19 @@ export function useController() {
   const [autoSend, setAutoSend] = useState<{ scope: string; threadId: string; text: string; files: Attachment[] } | null>(null)
   const prevJobsRef = useRef<Map<string, string> | null>(null)
   const [pendingApproval, setPendingApproval] = useState<ApprovalRequest | null>(null)
+  const [bgThreadLive, setBgThreadLive] = useState<ThreadLiveState | null>(null)
   const handleApproval = useCallback(
-    async (decision: 'approve' | 'approve_session' | 'reject', note = '') => {
-      if (!pendingApproval) return
+    async (decision: 'approve' | 'approve_session' | 'reject', note = '', overrideId?: string) => {
+      const targetId = overrideId ?? pendingApproval?.id
+      if (!targetId) return
       try {
-        await resolveApproval(pendingApproval.id, decision, note)
-        setPendingApproval(null)
+        await resolveApproval(targetId, decision, note)
+        setPendingApproval((cur) => (cur?.id === targetId ? null : cur))
+        setBgThreadLive((cur) =>
+          cur && cur.pendingApproval?.id === targetId
+            ? { ...cur, status: 'running', pendingApproval: null }
+            : cur,
+        )
       } catch (e) {
         toast(e instanceof Error ? e.message : '提交审批失败')
       }
@@ -283,6 +329,25 @@ export function useController() {
   const [dragging, setDragging] = useState(false)
   const [agendaDay, setAgendaDay] = useState(dateKey())
   const [memTab, setMemTab] = useState<'memories' | 'documents'>('memories')
+  const [artifactsOpen, setArtifactsOpen] = useState(false)
+  const [artifactFocusId, setArtifactFocusId] = useState('')
+  const [artifactFocusReq, setArtifactFocusReq] = useState<{
+    id: string
+    preview?: boolean
+    fullscreen?: boolean
+  } | null>(null)
+  const openArtifacts = useCallback(
+    (id?: string, opts?: { preview?: boolean; fullscreen?: boolean }) => {
+      if (id) {
+        setArtifactFocusId(id)
+        setArtifactFocusReq({ id, preview: opts?.preview, fullscreen: opts?.fullscreen })
+      }
+      setArtifactsOpen(true)
+    },
+    [],
+  )
+  const closeArtifacts = useCallback(() => setArtifactsOpen(false), [])
+  const toggleArtifacts = useCallback(() => setArtifactsOpen((v) => !v), [])
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const session = useRef<AbortController | null>(null)
@@ -465,6 +530,36 @@ export function useController() {
     return true
   }
   const switchThread = (tid: string) => openAssistantThread(w.scope, tid)
+  const openGroupTaskThread = async (targetScope: string, tid: string, questionId?: string) => {
+    if (!w.inspect(tid)) await w.refresh()
+    const ownerMember = w.activePeople.find((p) => p.id === targetScope)
+    setExpandSignal({
+      projectId: ownerMember?.profile.projectId ?? '',
+      scope: targetScope,
+      at: Date.now(),
+    })
+    const opened = openAssistantThread(targetScope, tid)
+    if (
+      opened &&
+      questionId &&
+      !(bgThreadLive && bgThreadLive.threadId === tid && bgThreadLive.questionId === questionId)
+    ) {
+      setAnchor({ message: questionId })
+    }
+    return opened
+  }
+  const stopGroupTask = async (groupId: string, roundId: string, taskId: string) => {
+    try {
+      await agentCommand(
+        { action: 'discussion-stop-tasks', discussion: { group: groupId, round: roundId, taskId } },
+        ag.remote,
+      )
+      toast('已发送停止任务指令')
+      void w.refresh()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '停止任务失败')
+    }
+  }
   const createThread = async (title: string, summary = '', targetScope = w.scope) => {
     if (session.current || reading) {
       toast('请等当前回复完成或先停止生成')
@@ -964,10 +1059,15 @@ export function useController() {
       for (const file of Array.from(list)) selected.push(await readAttachment(file))
       if (previousScope.current !== w.scope) return
       if (library) {
+        const docOnly = selected.filter((f) => !isImageAttachment(f))
+        if (docOnly.length < selected.length) {
+          toast('资料库仅支持文本文档，图片请直接在对话中上传或粘贴')
+        }
+        if (!docOnly.length) return
         const destPid = targetProjectId ?? (w.profile.projectId ?? '')
         const destLabel = destPid === SHARED_LIBRARY ? '跨项目共享' : w.projectName(destPid)
         const existingDocs = documentsForProject(w.all, w.people, destPid, false)
-        const additions = selected.filter(
+        const additions = docOnly.filter(
           (f) => !existingDocs.some((r) => r.data.name === f.name && r.data.text === f.content),
         )
         if (!additions.length) {
@@ -991,8 +1091,19 @@ export function useController() {
         )
           toast(`已保存 ${additions.length} 份资料到「${destLabel}」`)
       } else {
-        if ([...files, ...selected].reduce((n, f) => n + f.content.length, 0) > 120000) {
+        const combined = [...files, ...selected]
+        const textLen = combined
+          .filter((f) => !isImageAttachment(f))
+          .reduce((n, f) => n + f.content.length, 0)
+        const imgLen = combined
+          .filter(isImageAttachment)
+          .reduce((n, f) => n + (f.dataUrl?.length ?? 0), 0)
+        if (textLen > 120000) {
           toast('附件文字总计超过 12 万字，请分开发送')
+          return
+        }
+        if (imgLen > 1_400_000) {
+          toast('附带图片总体积过大，请减少图片数量或分开发送')
           return
         }
         setFiles((old) => [...old, ...selected])
@@ -1302,7 +1413,17 @@ export function useController() {
       input = prev.text
       attachments = prev.files || []
     }
-    const originalText = input.trim() || (attachments.length ? '请总结这份资料的主要内容。' : '')
+    const imgCount = attachments.filter(isImageAttachment).length
+    const docCount = attachments.length - imgCount
+    const defaultPrompt =
+      imgCount > 0 && docCount > 0
+        ? '请结合附带的图片和资料进行分析。'
+        : imgCount > 1
+          ? '请查看并分析这些图片。'
+          : imgCount === 1
+            ? '请查看并分析这张图片。'
+            : '请总结这份资料的主要内容。'
+    const originalText = input.trim() || (attachments.length ? defaultPrompt : '')
     const text = directiveText(originalText, profile.name)
     if (!text) {
       focus()
@@ -1534,6 +1655,7 @@ export function useController() {
         humanizer: isPluginEnabled('humanizer'),
       },
       contextLimit: curContextLimit,
+      pausePolicy,
       profile: borrowed ? { ...profile, agent: false, execMode: 'ask' as const } : profile,
       shared: w.common.enabled ? w.common.soul : undefined,
       cited: borrowed?.excerpt,
@@ -1601,6 +1723,9 @@ export function useController() {
         data: { ...profile, nickname },
         expected: w.lookup('profile')?.version || '',
       })
+    let controlAction = ''
+    let controlFeedback = ''
+    abortSaveRef.current = false
     try {
       if (local) {
         answer.text = local.text
@@ -1626,7 +1751,9 @@ export function useController() {
         answer.origin = 'model'
         answer.model = modelName(profile.model || w.status?.activeModel || '')
         answer.thinking = ''
+        answer.thinkingSteps = []
         answer.traces = []
+        let curActiveThinkingStep: number | null = null
         setReplyStep('正在准备回复')
         if (!owner && !(await w.commit(exchangeToSave(undefined, turnID, question, undefined, w.threadId))))
           return
@@ -1634,14 +1761,18 @@ export function useController() {
         expected = owner?.version ?? w.lookup(turnID)?.version ?? ''
         if (!retry) clearSubmitted(true)
         talk()
-        setDraftReply({ question: question.id, msg: { ...answer } })
+        setDraftReply({ question: question.id, msg: { ...answer }, activeThinkingStep: null })
         const upsertTrace = (item: AgentTrace) => {
           const list = answer.traces ? [...answer.traces] : []
           const idx = list.findIndex((x) => x.id === item.id)
           if (idx >= 0) list[idx] = { ...list[idx], ...item }
           else list.push(item)
           answer.traces = list
-          setDraftReply({ question: question.id, msg: { ...answer } })
+          setDraftReply({
+            question: question.id,
+            msg: { ...answer },
+            activeThinkingStep: curActiveThinkingStep,
+          })
         }
         try {
           const usageKey = draftKey(w.scope, w.threadId)
@@ -1651,16 +1782,25 @@ export function useController() {
             {
               onText: (part) => {
                 if (previousScope.current !== w.scope) return
+                curActiveThinkingStep = null
                 answer.text += part
-                setDraftReply({ question: question.id, msg: { ...answer } })
+                setDraftReply({ question: question.id, msg: { ...answer }, activeThinkingStep: null })
               },
-              onThinking: (part) => {
+              onThinking: (part, step) => {
                 if (previousScope.current !== w.scope) return
-                answer.thinking = (answer.thinking || '') + part
-                setDraftReply({ question: question.id, msg: { ...answer } })
+                const res = appendThinkingStep(answer.thinkingSteps, part, step)
+                answer.thinkingSteps = res.steps
+                answer.thinking = res.combined
+                curActiveThinkingStep = res.activeStep
+                setDraftReply({
+                  question: question.id,
+                  msg: { ...answer },
+                  activeThinkingStep: curActiveThinkingStep,
+                })
               },
               onToolCall: (tc) => {
                 if (previousScope.current !== w.scope) return
+                curActiveThinkingStep = null
                 setReplyStep('正在调用 ' + tc.name)
                 if (tc.name === 'desktop' || tc.name === 'desktop_observe') {
                   desktopStepRef.current += 1
@@ -1692,8 +1832,46 @@ export function useController() {
                   void w.refresh()
                 }
               },
+              onRun: (info) => {
+                if (info?.sessionId) activeSessionIdRef.current = info.sessionId
+              },
+              onPause: (p) => {
+                if (previousScope.current !== w.scope) return
+                curActiveThinkingStep = null
+                setPauseRequested(false)
+                setPendingPause(p)
+                setReplyStep('已暂停 · 等待反馈')
+              },
+              onPauseResolved: (info) => {
+                if (previousScope.current !== w.scope) return
+                setPendingPause(null)
+                setPauseRequested(false)
+                if (info.decision === 'continue') {
+                  if (info.feedback?.trim()) {
+                    const res = appendThinkingStep(
+                      answer.thinkingSteps,
+                      `\n\n[用户暂停反馈]\n${info.feedback.trim()}`,
+                      curActiveThinkingStep ?? undefined,
+                    )
+                    answer.thinkingSteps = res.steps
+                    answer.thinking = res.combined
+                  }
+                  setReplyStep(info.feedback?.trim() ? '正在按反馈重新规划…' : '正在继续执行…')
+                } else if (info.decision === 'abort_save') {
+                  setReplyStep('正在保存已完成内容…')
+                } else if (info.decision === 'restart') {
+                  setReplyStep('正在重新开始…')
+                } else if (info.decision === 'abandon') {
+                  setReplyStep('正在放弃本次任务…')
+                }
+              },
+              onDoneControl: (info) => {
+                if (info.controlAction) controlAction = info.controlAction
+                if (info.controlFeedback) controlFeedback = info.controlFeedback
+              },
               onApproval: (apr) => {
                 if (previousScope.current !== w.scope) return
+                curActiveThinkingStep = null
                 setReplyStep('等待确认操作')
                 if (apr.tool === 'desktop') {
                   setDesktopHud((cur) => ({
@@ -1767,10 +1945,72 @@ export function useController() {
         } catch (e) {
           if (controller.signal.aborted) {
             answer.stopped = true
+            if (abortSaveRef.current) {
+              answer.pausedSaved = true
+              answer.pauseReason = '已中止并保留已完成内容'
+            }
           } else answer.error = e instanceof Error ? e.message : '生成中断，请重试。'
         } finally {
           setPendingApproval(null)
+          setPendingPause(null)
+          setPauseRequested(false)
+          activeSessionIdRef.current = ''
         }
+      }
+      if (!answer.thinkingSteps?.length) delete answer.thinkingSteps
+      if (!local && controlAction === 'abort_save') {
+        answer.stopped = true
+        answer.pausedSaved = true
+        answer.pauseReason = controlFeedback || '已中止并保留已完成内容'
+      }
+      if (!local && (controlAction === 'abandon' || controlAction === 'restart')) {
+        const snapshotEdit: Edit = owner
+          ? { ...owner, expected: w.lookup(owner.id)?.version ?? expected }
+          : {
+              kind: 'turn',
+              id: turnID,
+              scope: w.scope,
+              expected: w.lookup(turnID)?.version ?? expected,
+              data: w.threadId ? { threadId: w.threadId, messages: [question, answer] } : { messages: [question, answer] },
+            }
+        const restoreEdit: Edit = owner
+          ? { ...owner, expected: '' }
+          : {
+              kind: 'turn',
+              id: turnID,
+              scope: w.scope,
+              expected: '',
+              data: w.threadId ? { threadId: w.threadId, messages: [question, answer] } : { messages: [question, answer] },
+            }
+        if (controlAction === 'abandon') {
+          const removeEdit: Edit | null = owner
+            ? { ...owner, expected: w.lookup(owner.id)?.version ?? expected }
+            : w.lookup(turnID)
+              ? { id: turnID, kind: 'turn', scope: w.scope, expected: w.lookup(turnID)?.version ?? expected, data: null }
+              : null
+          if (removeEdit) await w.commit(removeEdit)
+          toast('已放弃本次任务', async () => {
+            const cur = w.lookup(turnID)
+            const undoEdit: Edit = { ...restoreEdit, expected: cur?.version ?? '' }
+            if (await w.commit(undoEdit)) toast('已撤销放弃，恢复原进度')
+          }, '撤销恢复')
+          return
+        }
+        const restartText = controlFeedback.trim()
+          ? `${question.text}\n\n（补充要求：${controlFeedback.trim()}）`
+          : question.text
+        const restartFiles = question.files ? [...question.files] : []
+        if (owner) await w.commit(snapshotEdit)
+        else if (w.lookup(turnID)) {
+          await w.commit({ id: turnID, kind: 'turn', scope: w.scope, expected: w.lookup(turnID)?.version ?? expected, data: null })
+        }
+        setAutoSend({ scope: w.scope, threadId: w.threadId, text: restartText, files: restartFiles })
+        toast('已重新开始任务', async () => {
+          const cur = w.lookup(turnID)
+          const undoEdit: Edit = { ...restoreEdit, expected: cur?.version ?? '' }
+          if (await w.commit(undoEdit)) toast('已恢复重启前进度')
+        }, '撤销重启')
+        return
       }
       const toSave = {
         ...exchangeToSave(owner, turnID, question, answer, w.threadId),
@@ -1986,6 +2226,10 @@ export function useController() {
   }, [ag.board.jobs, w.screen, w.people, profile.name, prefs.notifyMode, toast])
   function stop() {
     stoppedManuallyRef.current = true
+    if (pendingPause) {
+      void resumePause(pendingPause.id, 'abort_save').catch(() => {})
+      setPendingPause(null)
+    }
     if (desktopHud) {
       void desktopOp({ op: 'cancel' }).catch(() => {})
       desktopStepRef.current = 0
@@ -1993,6 +2237,134 @@ export function useController() {
     }
     session.current?.abort()
   }
+  const pauseRun = useCallback(async () => {
+    if (!session.current) return
+    if (pendingPause) return
+    const sid = activeSessionIdRef.current
+    if (!sid) {
+      toast('任务刚启动，稍后即可暂停')
+      return
+    }
+    setPauseRequested(true)
+    try {
+      const res = await requestPause(sid, '用户主动暂停')
+      if (!res.active) {
+        setPauseRequested(false)
+        toast('当前步骤已结束，暂无需暂停')
+      } else {
+        toast('已发送暂停请求，将在当前步骤安全点暂停')
+      }
+    } catch (e) {
+      setPauseRequested(false)
+      toast(e instanceof Error ? e.message : '暂停请求失败')
+    }
+  }, [pendingPause, toast])
+  const abortAndSave = useCallback(() => {
+    stoppedManuallyRef.current = true
+    if (pendingPause) {
+      void resumePause(pendingPause.id, 'abort_save', '已中止并保存已完成内容').catch((e) =>
+        toast(e instanceof Error ? e.message : '中止保存失败'),
+      )
+      return
+    }
+    if (session.current) {
+      abortSaveRef.current = true
+      session.current.abort()
+      toast('已中止并保存已完成内容')
+    }
+  }, [pendingPause, toast])
+  const respondPause = useCallback(
+    async (decision: PauseDecision, feedback = '') => {
+      if (!pendingPause) return
+      const targetId = pendingPause.id
+      if (decision === 'abort_save' || decision === 'abandon') {
+        stoppedManuallyRef.current = true
+      } else {
+        stoppedManuallyRef.current = false
+      }
+      try {
+        await resumePause(targetId, decision, feedback)
+        setPendingPause(null)
+        setPauseRequested(false)
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '提交暂停决策失败')
+      }
+    },
+    [pendingPause, toast],
+  )
+  const continueFromSaved = useCallback(
+    (message: Message, feedback = '') => {
+      if (session.current || reading) {
+        toast('当前仍有任务运行，请稍候')
+        return
+      }
+      const prompt = feedback.trim()
+        ? `请基于上一轮已保存的进度继续完成任务，并按以下反馈调整：\n${feedback.trim()}`
+        : '请基于上一轮已保存的进度继续完成剩余步骤，不要重复已完成的修改。'
+      stoppedManuallyRef.current = false
+      void send(prompt, false, [])
+    },
+    [reading, toast],
+  )
+  const restartExchange = useCallback(
+    async (message: Message) => {
+      if (session.current || reading) {
+        toast('当前仍有任务运行，请先暂停或中止')
+        return
+      }
+      const row = owners.get(message.id)
+      const q = row?.data.messages.find((m) => m.role === 'user')
+      if (!row || !q) {
+        toast('未找到对应的原始指令')
+        return
+      }
+      const prevCopy = row
+      setAutoSend({
+        scope: w.scope,
+        threadId: w.threadId,
+        text: q.text,
+        files: q.files ? [...q.files] : [],
+      })
+      toast(
+        '已重新发起任务',
+        async () => {
+          const cur = w.lookup(prevCopy.id)
+          if (await w.commit({ ...prevCopy, expected: cur?.version ?? '' })) {
+            toast('已恢复原记录')
+          }
+        },
+        '撤销重启',
+      )
+    },
+    [owners, reading, toast, w],
+  )
+  const toggleSnapshotRollback = useCallback(
+    async (snapshotId: string, label = '文件') => {
+      const currentlyRolledBack = !!rolledBackSnapshots[snapshotId]
+      try {
+        if (currentlyRolledBack) {
+          const res = await redoFileOp(snapshotId)
+          setRolledBackSnapshots((prev) => ({ ...prev, [snapshotId]: false }))
+          toast(
+            `已重做对 ${res.name || label} 的修改`,
+            () => void toggleSnapshotRollback(snapshotId, label),
+            '撤销',
+          )
+        } else {
+          const res = await rollbackFileOp(snapshotId)
+          setRolledBackSnapshots((prev) => ({ ...prev, [snapshotId]: true }))
+          toast(
+            res.existed ? `已撤销对 ${res.name || label} 的修改` : `已撤回新建文件 ${res.name || label}`,
+            () => void toggleSnapshotRollback(snapshotId, label),
+            '重做',
+          )
+        }
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '文件回滚失败（快照可能已过期）')
+      }
+    },
+    [rolledBackSnapshots, toast],
+  )
   const stopOperationHud = useCallback(() => {
     stoppedManuallyRef.current = true
     if (desktopHud) {
@@ -2110,6 +2482,115 @@ export function useController() {
       window.removeEventListener('omnicore:focus', wake)
     }
   })
+  const curActiveThread = w.threadId ? w.threads.find((t) => t.id === w.threadId) : undefined
+  const curTaskActiveRemote =
+    !!w.threadId && !!w.status?.activeTaskThreads?.some((t) => t.threadId === w.threadId)
+  const curIsGroupTaskThread =
+    route === 'chat' &&
+    !!w.threadId &&
+    (!!curActiveThread?.data.groupId ||
+      curTaskActiveRemote ||
+      rows(w.all, 'round').some((r) => (r.data.tasks ?? []).some((t) => t.threadId === w.threadId)))
+  useEffect(() => {
+    if (!curIsGroupTaskThread || !w.threadId) {
+      setBgThreadLive(null)
+      return
+    }
+    const targetTid = w.threadId
+    const ctrl = new AbortController()
+    let stale = false
+    let retryTimer: number | undefined
+
+    const upsertBgTrace = (prev: Message, item: AgentTrace): Message => {
+      const list = prev.traces ? [...prev.traces] : []
+      const idx = list.findIndex((x) => x.id === item.id)
+      if (idx >= 0) list[idx] = { ...list[idx], ...item }
+      else list.push(item)
+      return { ...prev, traces: list }
+    }
+
+    const connect = async () => {
+      try {
+        await streamThreadLive(targetTid, ctrl.signal, (ev) => {
+          if (stale) return
+          if (ev.type === 'snapshot') {
+            if (ev.records?.length) w.receiveMany(ev.records)
+            if (ev.active && ev.state) setBgThreadLive(ev.state)
+            else setBgThreadLive(null)
+          } else if (ev.type === 'thinking') {
+            setBgThreadLive((prev) => {
+              if (!prev || prev.threadId !== targetTid) return prev
+              const res = appendThinkingStep(prev.msg.thinkingSteps, ev.text, ev.step)
+              return {
+                ...prev,
+                activeThinkingStep: res.activeStep,
+                msg: { ...prev.msg, thinkingSteps: res.steps, thinking: res.combined },
+              }
+            })
+          } else if (ev.type === 'text') {
+            setBgThreadLive((prev) => {
+              if (!prev || prev.threadId !== targetTid) return prev
+              return {
+                ...prev,
+                activeThinkingStep: null,
+                msg: { ...prev.msg, text: (prev.msg.text || '') + ev.text },
+              }
+            })
+          } else if (ev.type === 'tool_call') {
+            setBgThreadLive((prev) => {
+              if (!prev || prev.threadId !== targetTid) return prev
+              const waiting = ev.trace.status === 'waiting'
+              return {
+                ...prev,
+                activeThinkingStep: null,
+                status: waiting ? 'waiting' : 'running',
+                pendingApproval: waiting ? prev.pendingApproval : null,
+                msg: upsertBgTrace(prev.msg, ev.trace),
+              }
+            })
+          } else if (ev.type === 'tool_result') {
+            setBgThreadLive((prev) => {
+              if (!prev || prev.threadId !== targetTid) return prev
+              const clearApr = prev.pendingApproval?.tool === ev.trace.name
+              return {
+                ...prev,
+                status: clearApr ? 'running' : prev.status,
+                pendingApproval: clearApr ? null : prev.pendingApproval,
+                msg: upsertBgTrace(prev.msg, ev.trace),
+              }
+            })
+          } else if (ev.type === 'approval') {
+            setBgThreadLive((prev) => {
+              if (!prev || prev.threadId !== targetTid) return prev
+              return {
+                ...prev,
+                activeThinkingStep: null,
+                status: 'waiting',
+                pendingApproval: ev.approval,
+              }
+            })
+          } else if (ev.type === 'done') {
+            if (ev.records?.length) w.receiveMany(ev.records)
+            setBgThreadLive((prev) => (prev?.threadId === targetTid ? null : prev))
+            void w.refresh()
+          }
+        })
+      } catch {
+        if (stale || ctrl.signal.aborted) return
+        retryTimer = window.setTimeout(() => {
+          if (!stale && !ctrl.signal.aborted) void connect()
+        }, 1200)
+      }
+    }
+
+    void connect()
+    return () => {
+      stale = true
+      ctrl.abort()
+      clearTimeout(retryTimer)
+    }
+  }, [curIsGroupTaskThread, w.threadId, curTaskActiveRemote])
+
   const activeModelId = profile.model || w.status?.activeModel || ''
   const activeProviderId = profile.provider || w.status?.activeProvider || ''
   const activeContextInfo = resolveProviderContextLimit(activeModelId, activeProviderId, w.status)
@@ -2169,6 +2650,8 @@ export function useController() {
     contextUsage,
     switchDesk,
     openAssistantThread,
+    openGroupTaskThread,
+    stopGroupTask,
     switchThread,
     createThread,
     archiveThread,
@@ -2234,6 +2717,17 @@ export function useController() {
     submitMessage,
     prefs,
     updatePrefs,
+    pausePolicy,
+    updatePausePolicy,
+    pauseRequested,
+    pendingPause,
+    pauseRun,
+    abortAndSave,
+    respondPause,
+    continueFromSaved,
+    restartExchange,
+    rolledBackSnapshots,
+    toggleSnapshotRollback,
     queuedMessages,
     removeQueued,
     steerNow,
@@ -2243,6 +2737,14 @@ export function useController() {
     memories,
     memTab,
     setMemTab,
+    artifactsOpen,
+    artifactFocusId,
+    setArtifactFocusId,
+    artifactFocusReq,
+    setArtifactFocusReq,
+    openArtifacts,
+    closeArtifacts,
+    toggleArtifacts,
     agendaDay,
     setAgendaDay,
     openJob,
@@ -2271,6 +2773,7 @@ export function useController() {
     recording,
     favorite,
     draftReply,
+    bgThreadLive,
     pendingApproval,
     handleApproval,
     replyStep: draftReply

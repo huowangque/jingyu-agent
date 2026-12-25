@@ -1,23 +1,46 @@
 import { useEffect, useState } from 'react'
 import {
+  AppWindow,
   Archive,
+  Bell,
+  BookOpen,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
+  Copy,
+  ExternalLink,
   Folder,
+  FolderKanban,
   FolderOpen,
   FolderPlus,
+  ListChecks,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
+  Minus,
+  Monitor,
+  PanelLeftClose,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Search,
+  Settings2,
+  Star,
   Trash2,
   UsersRound,
   X,
+  ZoomIn,
 } from 'lucide-react'
 import { useApp } from './controller'
 import { Face, Stack } from './Faces'
 import { projectMember, scopeOf } from './company'
+import { rows } from './types'
+import { Icon, Spinner } from './ui'
+import { SidebarThemeMenu } from './Layout'
+import { checkForUpdates, desktop, type UpdateCheckResult } from './api'
+import { UI_ZOOM_OPTIONS, applyZoom, loadZoom, subscribeZoom } from './theme'
+import { dateKey, overdue, orderTasks } from './time'
 
 const COLLAPSE_KEY = 'oc:collapsed-projects'
 const COLLAPSE_ASSISTANTS_KEY = 'oc:collapsed-assistants'
@@ -30,21 +53,315 @@ function loadCollapsed(key = COLLAPSE_KEY): Record<string, boolean> {
   }
 }
 
+function BrandAppMenu({ onCloseDrawer }: { onCloseDrawer?: () => void }) {
+  const c = useApp()
+  const open = c.menu === 'brand'
+  const [zoom, setZoom] = useState<number>(loadZoom)
+  const [zoomOpen, setZoomOpen] = useState(true)
+  const [updateOpen, setUpdateOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const version = c.w.status?.version || '2.0.0'
+
+  useEffect(() => subscribeZoom(setZoom), [])
+
+  const changeZoom = (next: number) => {
+    setZoom(applyZoom(next))
+  }
+
+  const stepZoom = (delta: number) => {
+    const idx = UI_ZOOM_OPTIONS.findIndex((v) => Math.abs(v - zoom) < 0.01)
+    if (idx >= 0) {
+      const target = UI_ZOOM_OPTIONS[Math.max(0, Math.min(UI_ZOOM_OPTIONS.length - 1, idx + delta))]
+      changeZoom(target)
+      return
+    }
+    changeZoom(zoom + delta * 0.1)
+  }
+
+  const runUpdateCheck = async () => {
+    if (checking) return
+    setChecking(true)
+    try {
+      const res = await checkForUpdates()
+      setUpdateInfo(res)
+    } catch (e) {
+      setUpdateInfo({
+        ok: false,
+        status: 'error',
+        hasUpdate: false,
+        currentVersion: version,
+        error: e instanceof Error ? e.message : '检查更新失败，请稍后重试',
+      })
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const toggleUpdateDropdown = () => {
+    const next = !updateOpen
+    setUpdateOpen(next)
+    if (next && (!updateInfo || updateInfo.status === 'error')) {
+      void runUpdateCheck()
+    }
+  }
+
+  return (
+    <div className="brand-menu" data-menu="">
+      <button
+        type="button"
+        className={'bento-brand tree-brand-btn' + (open ? ' active' : '')}
+        aria-label="应用菜单（界面缩放与检查更新）"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => c.setMenu(open ? '' : 'brand')}
+        title="界面缩放与检查更新"
+      >
+        <img src="/logo.svg" alt="灵核" />
+        <span className="bento-brand-text">灵核</span>
+        <ChevronDown size={13} className="brand-caret" />
+      </button>
+      {open && (
+        <div className="popup brand-pop" role="dialog" aria-label="界面缩放与检查更新">
+          <div className="brand-drop-group">
+            <button
+              type="button"
+              className={'brand-drop-trigger' + (zoomOpen ? ' open' : '')}
+              aria-expanded={zoomOpen}
+              onClick={() => setZoomOpen((v) => !v)}
+            >
+              <ZoomIn size={14} className="brand-drop-ico zoom" />
+              <span>界面缩放</span>
+              <b className="brand-drop-badge">{Math.round(zoom * 100)}%</b>
+              <ChevronDown size={13} className="brand-drop-arrow" />
+            </button>
+            {zoomOpen && (
+              <div className="brand-drop-body">
+                <select
+                  aria-label="界面缩放比例"
+                  className="brand-zoom-select"
+                  value={String(zoom)}
+                  onChange={(e) => changeZoom(Number(e.target.value))}
+                >
+                  {UI_ZOOM_OPTIONS.map((opt) => (
+                    <option key={opt} value={String(opt)}>
+                      {opt === 1 ? '100%（默认）' : `${Math.round(opt * 100)}%`}
+                    </option>
+                  ))}
+                </select>
+                <div className="brand-zoom-stepper" role="group" aria-label="微调缩放">
+                  <button
+                    type="button"
+                    aria-label="缩小界面"
+                    disabled={zoom <= UI_ZOOM_OPTIONS[0]}
+                    onClick={() => stepZoom(-1)}
+                  >
+                    <Minus size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="brand-zoom-reset"
+                    disabled={Math.abs(zoom - 1) < 0.01}
+                    onClick={() => changeZoom(1)}
+                  >
+                    重置
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="放大界面"
+                    disabled={zoom >= UI_ZOOM_OPTIONS[UI_ZOOM_OPTIONS.length - 1]}
+                    onClick={() => stepZoom(1)}
+                  >
+                    <Plus size={12} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="brand-drop-rule" />
+
+          <div className="brand-drop-group">
+            <button
+              type="button"
+              className={'brand-drop-trigger' + (updateOpen ? ' open' : '')}
+              aria-expanded={updateOpen}
+              onClick={toggleUpdateDropdown}
+            >
+              <RefreshCw size={14} className={'brand-drop-ico update' + (checking ? ' spin' : '')} />
+              <span>检查更新</span>
+              <b className={'brand-drop-badge' + (updateInfo?.hasUpdate ? ' has-update' : '')}>
+                {updateInfo?.hasUpdate ? '有新版' : `v${version}`}
+              </b>
+              <ChevronDown size={13} className="brand-drop-arrow" />
+            </button>
+            {updateOpen && (
+              <div className="brand-drop-body brand-update-body">
+                {checking ? (
+                  <div className="brand-update-loading">
+                    <Spinner />
+                    <span>正在检查更新…</span>
+                  </div>
+                ) : updateInfo ? (
+                  <>
+                    <div
+                      className={
+                        'brand-update-status ' +
+                        (updateInfo.hasUpdate
+                          ? 'has-update'
+                          : updateInfo.ok
+                            ? 'up-to-date'
+                            : 'is-error')
+                      }
+                    >
+                      <strong>{updateInfo.message || updateInfo.error || '检查完成'}</strong>
+                      <small>
+                        当前 v{updateInfo.currentVersion}
+                        {updateInfo.localCommit ? ` · ${updateInfo.localCommit}` : ''}
+                        {updateInfo.branch ? ` (${updateInfo.branch})` : ''}
+                      </small>
+                    </div>
+                    {updateInfo.releaseNotes && (
+                      <p className="brand-update-notes" title={updateInfo.releaseNotes}>
+                        {updateInfo.releaseNotes}
+                      </p>
+                    )}
+                    <div className="brand-update-actions">
+                      <button
+                        type="button"
+                        className="brand-update-btn"
+                        onClick={() => void runUpdateCheck()}
+                      >
+                        <RefreshCw size={12} />
+                        <span>重新检查</span>
+                      </button>
+                      {(updateInfo.releaseUrl || updateInfo.repoUrl) && (
+                        <a
+                          className="brand-update-link"
+                          href={updateInfo.releaseUrl || updateInfo.repoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink size={12} />
+                          <span>{updateInfo.hasUpdate ? '查看更新' : '项目主页'}</span>
+                        </a>
+                      )}
+                    </div>
+                    {updateInfo.hasUpdate && updateInfo.isGitRepo && (
+                      <button
+                        type="button"
+                        className="brand-update-copy"
+                        onClick={() => void c.copy('git pull && npm run build')}
+                      >
+                        <Copy size={11} />
+                        <span>复制拉取命令：git pull && npm run build</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="brand-update-btn full"
+                    onClick={() => void runUpdateCheck()}
+                  >
+                    <RefreshCw size={12} />
+                    <span>立即检查更新</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {c.route !== 'chat' && (
+            <>
+              <div className="brand-drop-rule" />
+              <button
+                type="button"
+                className="brand-home-btn"
+                onClick={() => {
+                  c.setMenu('')
+                  c.talk()
+                  onCloseDrawer?.()
+                }}
+              >
+                返回对话主视图
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ProjectTree({
   drawerOpen = false,
   onCloseDrawer,
+  collapsed: treeCollapsed = false,
+  onToggleCollapse,
+  overlayOnly = false,
 }: {
   drawerOpen?: boolean
   onCloseDrawer?: () => void
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+  overlayOnly?: boolean
 }) {
   const c = useApp()
-  const { w, route } = c
+  const { w, ag, now, route } = c
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => loadCollapsed(COLLAPSE_KEY))
   const [collapsedAssistants, setCollapsedAssistants] = useState<Record<string, boolean>>(() =>
     loadCollapsed(COLLAPSE_ASSISTANTS_KEY),
   )
   const [newThreadScope, setNewThreadScope] = useState<string | null>(null)
   const [newThreadTitle, setNewThreadTitle] = useState('')
+
+  const pending = ag.board.jobs.filter((r) => r.unread || r.status === 'waiting').length
+  const due = w.tasks.filter((t) => !t.data.done && t.data.date === dateKey(now)).length
+  const upcoming = w.tasks
+    .filter((t) => (t.data.date === dateKey(now) && !t.data.done) || overdue(t.data, now))
+    .sort(orderTasks)
+  const bellDot = pending > 0 || upcoming.length > 0
+  const secondaryRoute =
+    route === 'space' ||
+    route === 'agent' ||
+    route === 'job' ||
+    route === 'tasks' ||
+    route === 'favorites' ||
+    route === 'apps'
+  const workspaceOpen = collapsed['__workspace__'] === false || secondaryRoute
+  const workspaceCount = pending + due
+
+  const workspaceItems = [
+    { id: 'space', label: '工作空间', icon: FolderKanban, active: route === 'space', count: 0, action: () => c.show('space') },
+    { id: 'jobs', label: '任务中心', icon: ListChecks, active: route === 'agent' || route === 'job', count: pending, action: () => c.jobs() },
+    { id: 'tasks', label: '日程', icon: CalendarDays, active: route === 'tasks', count: due, action: () => c.tasks() },
+    { id: 'team', label: '团队与项目', icon: UsersRound, active: false, count: 0, action: () => c.company() },
+    { id: 'favorites', label: '我的收藏', icon: Star, active: route === 'favorites', count: 0, action: () => c.show('favorites') },
+    { id: 'apps', label: '应用接管', icon: AppWindow, active: route === 'apps', count: 0, action: () => c.show('apps') },
+    {
+      id: 'voice',
+      label: '语音操控',
+      icon: Mic,
+      active: c.voiceBarOpen,
+      count: 0,
+      action: () => {
+        if (c.voiceBarOpen) c.setVoiceBarOpen(false)
+        else c.openVoicePlugin({ autoListen: false })
+      },
+    },
+    { id: 'guide', label: '使用指南', icon: BookOpen, active: false, count: 0, action: c.guide },
+  ]
+
+  const startNewChat = () => {
+    onCloseDrawer?.()
+    if (route === 'chat' && !c.chat.messages.length && !c.draftReply) {
+      c.focus()
+      return
+    }
+    const activeThreads = projectMember(w.all, w.scope).threads.filter((t) => t.data.status !== 'archived')
+    void c.createThread(`新对话 ${activeThreads.length + 1}`, '', w.scope)
+  }
 
   const toggleProject = (pid: string) => {
     setCollapsed((prev) => {
@@ -95,6 +412,17 @@ export function ProjectTree({
     { id: '', name: '默认项目', custom: false },
     ...w.activeProjects.map((p) => ({ id: p.id, name: p.data.name, custom: true })),
   ]
+  const liveTaskStatusByThread = new Map<string, string>()
+  for (const r of rows(w.all, 'round')) {
+    for (const t of r.data.tasks ?? []) {
+      if (t.threadId && (t.status === 'queued' || t.status === 'running' || t.status === 'waiting')) {
+        liveTaskStatusByThread.set(t.threadId, t.status)
+      }
+    }
+  }
+  for (const item of w.status?.activeTaskThreads ?? []) {
+    liveTaskStatusByThread.set(item.threadId, item.status)
+  }
 
   const submitNewThread = async (targetScope: string, count: number) => {
     const label = newThreadTitle.trim() || `新对话 ${count + 1}`
@@ -106,28 +434,65 @@ export function ProjectTree({
     }
   }
 
+  const hiddenDesktop = (treeCollapsed || overlayOnly) && !drawerOpen
+
   return (
     <>
       {drawerOpen && <div className="bento-tree-shade" onClick={onCloseDrawer} />}
-      <aside className={'bento-tree' + (drawerOpen ? ' drawer-open' : '')} aria-label="项目与会话列表">
-        <div className="tree-mobile-head">
-          <span>项目与会话</span>
-          <button type="button" className="icon-btn" aria-label="关闭项目列表" onClick={onCloseDrawer}>
-            <X size={16} />
-          </button>
+      <aside
+        className={
+          'bento-tree' +
+          (drawerOpen ? ' drawer-open' : '') +
+          (hiddenDesktop ? ' collapsed' : '') +
+          (overlayOnly ? ' overlay-only' : '')
+        }
+        aria-label="主导航与项目列表"
+      >
+        <div className="tree-brand-bar">
+          <BrandAppMenu onCloseDrawer={onCloseDrawer} />
+          <div className="tree-brand-tools">
+            <Icon
+              label="搜索 (Ctrl K)"
+              className="tree-tool-btn"
+              onClick={() => {
+                onCloseDrawer?.()
+                c.setModal({ type: 'search' })
+              }}
+            >
+              <Search size={15} />
+            </Icon>
+            {drawerOpen ? (
+              <Icon label="关闭侧边栏" className="tree-tool-btn" onClick={() => onCloseDrawer?.()}>
+                <X size={15} />
+              </Icon>
+            ) : (
+              onToggleCollapse && (
+                <Icon label="收起侧边栏" className="tree-tool-btn" onClick={onToggleCollapse}>
+                  <PanelLeftClose size={15} />
+                </Icon>
+              )
+            )}
+          </div>
         </div>
 
         <div className="tree-top-actions">
+          <button type="button" className="tree-new-chat" onClick={startNewChat}>
+            <span className="tree-new-seal" aria-hidden="true">
+              <Plus size={12} strokeWidth={2.4} />
+            </span>
+            <span>新开议题</span>
+          </button>
           <button
             type="button"
-            className="tree-new-project"
+            className="tree-new-project-icon"
+            title="新建项目"
+            aria-label="新建项目"
             onClick={() => {
               onCloseDrawer?.()
               c.company('project')
             }}
           >
             <FolderPlus size={15} />
-            <span>新建项目</span>
           </button>
         </div>
 
@@ -192,6 +557,7 @@ export function ProjectTree({
                       const isCreatingHere = newThreadScope === person.id
                       const assistantOpen = !collapsedAssistants[person.id]
                       const hasUnread = threads.some((th) => c.unreadThreads.includes(th.id))
+                      const hasRunningTask = threads.some((th) => liveTaskStatusByThread.has(th.id))
                       return (
                         <div className="tree-assistant" key={person.id || '__main__'}>
                           <div className={'tree-assistant-head' + (isCurrentPerson ? ' current' : '')}>
@@ -230,7 +596,8 @@ export function ProjectTree({
                               title={`${person.profile.name} · ${person.profile.role || '助理'}`}
                             >
                               <span className="tree-assistant-name">{person.profile.name}</span>
-                              {!assistantOpen && hasUnread && (
+                              {!assistantOpen && hasRunningTask && <Spinner />}
+                              {!assistantOpen && !hasRunningTask && hasUnread && (
                                 <i className="tree-thread-unread" aria-label="名下有未读新会话" />
                               )}
                               {threads.length > 0 && (
@@ -307,22 +674,33 @@ export function ProjectTree({
                                 const active = isCurrentPerson && w.threadId === th.id
                                 const unread = c.unreadThreads.includes(th.id)
                                 const byAssistant = th.data.origin === 'assistant'
+                                const liveTaskStatus = liveTaskStatusByThread.get(th.id)
+                                const isGroupTask = !!th.data.groupId
                                 return (
                                   <div className={'tree-thread-row' + (active ? ' active' : '')} key={th.id}>
                                     <button
                                       type="button"
                                       className={'tree-thread-item' + (active ? ' active' : '')}
                                       title={
-                                        byAssistant
-                                          ? `由 ${person.profile.name} 发起${th.data.reason ? '：' + th.data.reason : ''}`
-                                          : th.data.summary || th.data.title
+                                        isGroupTask
+                                          ? th.data.reason || th.data.title
+                                          : byAssistant
+                                            ? `由 ${person.profile.name} 发起${th.data.reason ? '：' + th.data.reason : ''}`
+                                            : th.data.summary || th.data.title
                                       }
                                       onClick={() => {
                                         c.openAssistantThread(person.id, th.id)
                                         onCloseDrawer?.()
                                       }}
                                     >
-                                      {byAssistant ? (
+                                      {liveTaskStatus ? (
+                                        <b className="thread-ai-tag live-task">
+                                          <Spinner />
+                                          {liveTaskStatus === 'waiting' ? '待确认' : '执行中'}
+                                        </b>
+                                      ) : isGroupTask ? (
+                                        <b className="thread-ai-tag group-task">群任务</b>
+                                      ) : byAssistant ? (
                                         <b className="thread-ai-tag">助理</b>
                                       ) : (
                                         <MessageSquare size={12} />
@@ -399,8 +777,56 @@ export function ProjectTree({
             )
           })}
 
+          <section className="tree-project tree-workspace-section">
+            <div className="tree-project-head">
+              <button
+                type="button"
+                className="tree-project-toggle"
+                aria-expanded={workspaceOpen}
+                onClick={() => {
+                  setCollapsed((prev) => {
+                    const next = { ...prev, __workspace__: workspaceOpen }
+                    try {
+                      localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next))
+                    } catch {}
+                    return next
+                  })
+                }}
+              >
+                {workspaceOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <FolderKanban size={14} />
+                <span className="tree-project-name">工作台</span>
+                {workspaceCount > 0 && (
+                  <span className="tree-assistant-count">{workspaceCount > 99 ? '99+' : workspaceCount}</span>
+                )}
+              </button>
+            </div>
+            {workspaceOpen && (
+              <div className="tree-workspace-list">
+                {workspaceItems.map(({ id, label, icon: ItemIcon, active, count, action }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={'tree-workspace-item' + (active ? ' active' : '')}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => {
+                      onCloseDrawer?.()
+                      action()
+                    }}
+                  >
+                    <ItemIcon size={13} />
+                    <span>{label}</span>
+                    {count > 0 && (
+                      <b className="bento-pill-count">{count > 99 ? '99+' : count}</b>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
           {(() => {
-            const groupsOpen = !collapsed['__groups__']
+            const groupsOpen = collapsed['__groups__'] === false || route === 'group'
             const branches = [
               {
                 key: 'project' as const,
@@ -428,7 +854,15 @@ export function ProjectTree({
                     type="button"
                     className="tree-project-toggle"
                     aria-expanded={groupsOpen}
-                    onClick={() => toggleProject('__groups__')}
+                    onClick={() => {
+                      setCollapsed((prev) => {
+                        const next = { ...prev, __groups__: groupsOpen }
+                        try {
+                          localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next))
+                        } catch {}
+                        return next
+                      })
+                    }}
                   >
                     {groupsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     <UsersRound size={14} />
@@ -688,6 +1122,40 @@ export function ProjectTree({
               </section>
             )
           })()}
+        </div>
+
+        <div className="tree-footer-dock" aria-label="系统与外观">
+          <SidebarThemeMenu onOpenSettings={onCloseDrawer} />
+          <Icon
+            label="通知"
+            className="tree-dock-btn top-bell"
+            onClick={() => {
+              onCloseDrawer?.()
+              c.setModal({ type: 'reminders' })
+            }}
+          >
+            <Bell size={17} />
+            {bellDot && <span />}
+          </Icon>
+          <Icon
+            label="设置"
+            className="tree-dock-btn"
+            onClick={() => {
+              onCloseDrawer?.()
+              c.settings()
+            }}
+          >
+            <Settings2 size={17} />
+          </Icon>
+          {w.status?.mode === 'desktop' && (
+            <Icon
+              label="收起到系统托盘"
+              className="tree-dock-btn"
+              onClick={() => void desktop('hide').catch(() => c.toast('无法隐藏窗口'))}
+            >
+              <Monitor size={17} />
+            </Icon>
+          )}
         </div>
       </aside>
     </>

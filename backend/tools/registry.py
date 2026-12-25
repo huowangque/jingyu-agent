@@ -33,6 +33,7 @@ class ToolContext:
     approvals: ApprovalHub
     emit: EmitFn | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    rollbacks: Any = None
 
 
 RiskFn = Callable[[dict[str, Any], ToolContext], RiskAssessment]
@@ -118,6 +119,9 @@ class ToolRegistry:
 
     def list_names(self) -> list[str]:
         return [t.name for t in self._sorted_tools()]
+
+    def mcp_names(self) -> list[str]:
+        return [t.name for t in self._sorted_tools() if t.source.startswith("mcp:")]
 
     def to_langchain_tools(self, ctx: ToolContext) -> list[StructuredTool]:
         return [t.to_langchain_tool(ctx) for t in self._sorted_tools()]

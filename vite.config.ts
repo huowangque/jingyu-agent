@@ -12,7 +12,7 @@ export default defineConfig({
             { name: 'runtime', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 20 },
             {
               name: 'markdown',
-              test: /node_modules\/(react-markdown|remark-|rehype-|unified|mdast-|hast-|micromark|unist-)/,
+              test: /node_modules\/(react-markdown|remark-|rehype-|unified|mdast-|hast-|micromark|unist-|katex)/,
               priority: 10,
             },
             { name: 'formats', test: /node_modules\/(zod|fflate)\// },

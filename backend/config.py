@@ -262,7 +262,6 @@ def _mask_key(key: str) -> str:
 @dataclass
 class AgentConfig:
     workdirs: list[str]
-    max_steps: int = 0
     allow_shell: bool = True
     allow_python: bool = True
     search_provider: str = "ddg"  # "ddg" | "bing" | "tavily" | "brave"
@@ -541,7 +540,6 @@ class ConfigManager:
         search_key = str(search_secret.get("apiKey", "")) if isinstance(search_secret, dict) else ""
         return AgentConfig(
             workdirs=workdirs,
-            max_steps=0,
             allow_shell=bool(raw.get("allowShell", True)),
             allow_python=bool(raw.get("allowPython", True)),
             search_provider=search_provider,

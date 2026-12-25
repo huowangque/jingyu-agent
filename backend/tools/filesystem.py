@@ -15,7 +15,7 @@ from .registry import RiskAssessment, ToolContext, ToolDef, always_auto
 SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv", "dist", ".pytest_cache"})
 
 
-def resolve_authorized_path(raw_path: str, workdirs: list[str]) -> Path:
+def resolve_authorized_with_root(raw_path: str, workdirs: list[str]) -> tuple[Path, int, str]:
     if not raw_path or not str(raw_path).strip():
         raise ValueError("Path cannot be empty")
     candidate = Path(str(raw_path).strip()).expanduser()
@@ -24,15 +24,62 @@ def resolve_authorized_path(raw_path: str, workdirs: list[str]) -> Path:
             raise PermissionError("No authorized workspace directories configured")
         candidate = Path(workdirs[0]) / candidate
     resolved = candidate.resolve()
-    for wd in workdirs:
+    for idx, wd in enumerate(workdirs):
         base = Path(wd).expanduser().resolve()
         try:
-            resolved.relative_to(base)
-            return resolved
+            rel = resolved.relative_to(base).as_posix()
+            return resolved, idx, rel
         except ValueError:
             continue
     allowed = ", ".join(workdirs)
     raise PermissionError(f"Path '{resolved}' is outside authorized directories: {allowed}")
+
+
+def resolve_authorized_path(raw_path: str, workdirs: list[str]) -> Path:
+    resolved, _idx, _rel = resolve_authorized_with_root(raw_path, workdirs)
+    return resolved
+
+
+def _read_docx_markdown(path: Path) -> str:
+    from docx import Document
+    from docx.oxml.table import CT_Tbl
+    from docx.oxml.text.paragraph import CT_P
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    doc = Document(str(path))
+    blocks: list[str] = []
+    try:
+        for child in doc.element.body.iterchildren():
+            if isinstance(child, CT_P):
+                p = Paragraph(child, doc)
+                text = p.text.strip()
+                if not text:
+                    continue
+                style_name = (p.style.name if p.style else "") or ""
+                if style_name.startswith("Heading"):
+                    digits = "".join(ch for ch in style_name if ch.isdigit())
+                    level = max(1, min(4, int(digits))) if digits else 2
+                    blocks.append(f"{'#' * level} {text}")
+                elif style_name.lower().startswith("title"):
+                    blocks.append(f"# {text}")
+                elif "list" in style_name.lower():
+                    blocks.append(f"- {text}")
+                else:
+                    blocks.append(text)
+            elif isinstance(child, CT_Tbl):
+                tbl = Table(child, doc)
+                rows_md: list[str] = []
+                for row in tbl.rows:
+                    cells = [c.text.replace("\n", " ").replace("|", "\\|").strip() for c in row.cells]
+                    rows_md.append("| " + " | ".join(cells) + " |")
+                if rows_md:
+                    col_count = len(tbl.rows[0].cells)
+                    sep = "| " + " | ".join(["---"] * col_count) + " |"
+                    blocks.append("\n".join([rows_md[0], sep, *rows_md[1:]]))
+    except Exception:
+        return "\n\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    return "\n\n".join(blocks)
 
 
 def _read_text_file(path: Path) -> str:
@@ -47,10 +94,7 @@ def _read_text_file(path: Path) -> str:
         finally:
             doc.close()
     if ext == ".docx":
-        from docx import Document
-
-        doc = Document(str(path))
-        return "\n".join(p.text for p in doc.paragraphs)
+        return _read_docx_markdown(path)
     data = path.read_bytes()
     for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
         try:
@@ -58,6 +102,23 @@ def _read_text_file(path: Path) -> str:
         except UnicodeDecodeError:
             continue
     return data.decode("utf-8", errors="replace")
+
+
+def _diff_stats(diff_text: str) -> tuple[int, int]:
+    added = 0
+    removed = 0
+    for line in diff_text.splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            added += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            removed += 1
+    return added, removed
+
+
+def _clip_tool_diff(diff_text: str, limit: int = 4000) -> str:
+    if len(diff_text) > limit:
+        return diff_text[:limit] + "\n... [diff truncated]"
+    return diff_text
 
 
 def _unified_diff(old: str, new: str, path_str: str) -> str:
@@ -209,9 +270,37 @@ def _classify_write(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
 async def _fs_write(args: dict[str, Any], ctx: ToolContext) -> str:
     target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
     content = str(args.get("content") or "")
+    existed = target.exists() and target.is_file()
+    old_text = ""
+    if existed:
+        try:
+            old_text = target.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            old_text = ""
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="\n")
-    return json.dumps({"ok": True, "path": str(target), "bytes": len(content.encode("utf-8"))}, ensure_ascii=False)
+    diff = _unified_diff(old_text, content, target.name)
+    added, removed = _diff_stats(diff)
+    out_obj: dict[str, Any] = {
+        "ok": True,
+        "path": str(target),
+        "bytes": len(content.encode("utf-8")),
+        "created": not existed,
+        "lines": len(content.splitlines()),
+        "added": added,
+        "removed": removed,
+        "diff": _clip_tool_diff(diff),
+    }
+    if ctx.rollbacks is not None:
+        out_obj["snapshotId"] = ctx.rollbacks.record(
+            ctx.session_id,
+            str(target),
+            existed,
+            old_text if existed else None,
+            content,
+            "fs_write",
+        )
+    return json.dumps(out_obj, ensure_ascii=False)
 
 
 def _classify_edit(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
@@ -248,7 +337,26 @@ async def _fs_edit(args: dict[str, Any], ctx: ToolContext) -> str:
     count = old_text.count(needle)
     new_text = old_text.replace(needle, replacement)
     target.write_text(new_text, encoding="utf-8", newline="\n")
-    return json.dumps({"ok": True, "path": str(target), "replacements": count}, ensure_ascii=False)
+    diff = _unified_diff(old_text, new_text, target.name)
+    added, removed = _diff_stats(diff)
+    out_obj: dict[str, Any] = {
+        "ok": True,
+        "path": str(target),
+        "replacements": count,
+        "added": added,
+        "removed": removed,
+        "diff": _clip_tool_diff(diff),
+    }
+    if ctx.rollbacks is not None:
+        out_obj["snapshotId"] = ctx.rollbacks.record(
+            ctx.session_id,
+            str(target),
+            True,
+            old_text,
+            new_text,
+            "fs_edit",
+        )
+    return json.dumps(out_obj, ensure_ascii=False)
 
 
 def build_filesystem_tools() -> list[ToolDef]:

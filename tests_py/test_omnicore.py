@@ -885,7 +885,9 @@ def test_projects_threads_isolation_and_cross_thread_tools(tmp_path: Path) -> No
 
     def mock_discuss(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode("utf-8"))
-        captured_prompts.append(body["messages"][-1]["content"])
+        captured_prompts.append(
+            "\n".join(str(m.get("content") or "") for m in body["messages"] if m.get("role") == "user")
+        )
         sse = (
             'data: {"choices":[{"delta":{"content":"Mock reply ok"}}]}\n\n'
             'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}\n\n'
@@ -1496,7 +1498,6 @@ def test_langgraph_discussion_multi_round_depth_and_checkpoint(tmp_path: Path) -
 
     asyncio.run(_run())
     store.close()
-
 
 def test_chat_endpoint_isolates_langgraph_checkpoints_per_thread(tmp_path: Path) -> None:
     app = create_app(data_dir=tmp_path / "iso_data", project_root=ROOT, mode="server", no_auth=True)
@@ -3533,3 +3534,1800 @@ def test_context_usage_stream_dedupe_retry_and_ollama_defaults(tmp_path: Path) -
             assert "secret-should-not-leak" not in json.dumps(pctx)
     finally:
         app.state.store.close()
+
+
+def test_modular_system_prompt_architecture_and_project_instructions(tmp_path: Path) -> None:
+    from backend.agent import build_static_system_prompt, build_system_prompt
+    from backend.prompts import load_project_instructions
+
+    wd_a = tmp_path / "wd_a"
+    wd_b = tmp_path / "wd_b"
+    wd_c = tmp_path / "wd_c"
+    wd_a.mkdir()
+    wd_b.mkdir()
+    wd_c.mkdir()
+
+    # Priority: OMNICORE.md > AGENTS.md > CLAUDE.md per workdir.
+    (wd_a / "OMNICORE.md").write_text("OMNICORE rule alpha", encoding="utf-8")
+    (wd_a / "AGENTS.md").write_text("AGENTS should be shadowed", encoding="utf-8")
+    (wd_b / "AGENTS.md").write_text("AGENTS rule beta", encoding="utf-8")
+    (wd_b / "CLAUDE.md").write_text("CLAUDE should be shadowed", encoding="utf-8")
+    (wd_c / "CLAUDE.md").write_text("X" * 5000, encoding="utf-8")
+
+    instr = load_project_instructions([str(wd_c), str(wd_a), str(wd_b)], max_per_file=500, max_total=1200)
+    assert "OMNICORE rule alpha" in instr
+    assert "AGENTS should be shadowed" not in instr
+    assert "AGENTS rule beta" in instr
+    assert "CLAUDE should be shadowed" not in instr
+    assert "... [truncated]" in instr
+    assert instr.index("wd_a") < instr.index("wd_b") < instr.index("wd_c")
+
+    # Full tool auto mode includes XML sections and only mounted capability protocols.
+    full_tools = [
+        "fs_read",
+        "fs_edit",
+        "shell_exec",
+        "python_exec",
+        "codegraph_explore",
+        "browser_open",
+        "desktop_observe",
+        "desktop",
+        "voice_realtime_start",
+        "ssh_exec",
+        "rag_search",
+        "thread_create",
+    ]
+    p_full = build_static_system_prompt(
+        {"now": "2026-12-23 10:01", "zone": "Asia/Shanghai", "shared": "Team rule", "soul": "Assistant soul"},
+        [str(wd_a)],
+        "skill-a: demo skill",
+        tools_enabled=True,
+        ssh_index="- s1: prod",
+        rag_index="RAG index enabled",
+        plugin_index="Plugin summary",
+        exec_mode="auto",
+        active_tools=full_tools,
+        mcp_tools=["mcp_demo"],
+    )
+    assert len(p_full) >= 2500
+    for tag in (
+        "<identity>",
+        "<instruction_priority>",
+        "<environment>",
+        "<execution_mode mode=\"auto\">",
+        "<honesty_and_verification>",
+        "<engineering_workflow>",
+        "<tool_discipline>",
+        "<codegraph_protocol>",
+        "<rag_protocol>",
+        "<browser_protocol>",
+        "<desktop_control_protocol>",
+        "<voice_protocol>",
+        "<ssh_protocol>",
+        "<mcp_protocol>",
+        "<safety_and_security>",
+        "<workspace_and_threads>",
+        "<output_and_formatting>",
+        "<project_instructions>",
+    ):
+        assert tag in p_full, f"Missing expected tag: {tag}"
+    for eff in ("none", "pay", "delete", "run", "send", "move", "agree"):
+        assert eff in p_full
+    assert "OMNICORE rule alpha" in p_full
+    # Cache safety & test_prompt_cache invariants.
+    for forbidden in ("threadsIndex", "v1", "m1", "10:01"):
+        assert forbidden not in p_full, f"Forbidden substring found in static prompt: {forbidden}"
+
+    p_full_later = build_static_system_prompt(
+        {
+            "now": "2026-12-23 23:59",
+            "zone": "Asia/Shanghai",
+            "shared": "Team rule",
+            "soul": "Assistant soul",
+            "memories": ["ephemeral memory"],
+            "agenda": ["2026-12-23 15:00 meeting"],
+            "cited": "quoted snippet",
+        },
+        [str(wd_a)],
+        "skill-a: demo skill",
+        tools_enabled=True,
+        ssh_index="- s1: prod",
+        rag_index="RAG index enabled",
+        plugin_index="Plugin summary",
+        exec_mode="auto",
+        active_tools=full_tools,
+        mcp_tools=["mcp_demo"],
+    )
+    assert p_full == p_full_later
+
+    # Minimal tool set omits unmounted optional protocols.
+    p_min = build_static_system_prompt(
+        {"now": "2026-12-23 10:01"},
+        [str(wd_a)],
+        "",
+        tools_enabled=True,
+        exec_mode="auto",
+        active_tools=["fs_read"],
+        mcp_tools=[],
+    )
+    assert "<tool_discipline>" in p_min
+    for absent in (
+        "<codegraph_protocol>",
+        "<rag_protocol>",
+        "<browser_protocol>",
+        "<desktop_control_protocol>",
+        "<voice_protocol>",
+        "<ssh_protocol>",
+        "<mcp_protocol>",
+        "<workspace_and_threads>",
+    ):
+        assert absent not in p_min
+
+    # Plan mode explicitly enforces read-only planning constraints.
+    p_plan = build_system_prompt(
+        {"now": "2026-12-23 10:01"},
+        [str(wd_a)],
+        "",
+        tools_enabled=True,
+        exec_mode="plan",
+    )
+    assert '<execution_mode mode="plan">' in p_plan
+    assert "只读规划模式" in p_plan
+
+    # Ask mode omits engineering workflow and tool discipline.
+    p_ask = build_static_system_prompt(
+        {"now": "2026-12-23 10:01"},
+        [str(wd_a)],
+        "",
+        tools_enabled=False,
+        exec_mode="ask",
+    )
+    assert '<execution_mode mode="ask">' in p_ask
+    assert "<honesty_and_verification>" in p_ask
+    assert "<safety_and_security>" in p_ask
+    assert "<output_and_formatting>" in p_ask
+    assert "<engineering_workflow>" not in p_ask
+    assert "<tool_discipline>" not in p_ask
+    assert "\n<project_instructions>\n" not in p_ask
+    assert "OMNICORE rule alpha" not in p_ask
+
+
+def test_discussion_streaming_controls_humanizer_depth_and_history(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+    from backend.discussion import DiscussionManager
+
+    store = Store(tmp_path / "disc_stream", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {"id": "custom", "name": "Mock", "kind": "openai_compat", "baseUrl": "https://mock/v1", "apiKey": "k", "defaultModel": "m1"},
+        activate=True,
+    )
+
+    pid = "project_" + "55" * 12
+    a1 = "a_" + "12" * 12
+    a2 = "a_" + "34" * 12
+    g_id = "group_" + "56" * 12
+    store.commit(
+        [
+            {"scope": "shared", "id": pid, "kind": "project", "data": {"name": "StreamLab", "description": "Live"}, "expected": ""},
+            {"scope": a1, "id": f"profile_{a1}", "kind": "profile", "data": {"name": "HostBot", "role": "Lead", "avatar": "fox", "projectId": pid, "soul": "说话直接干脆，爱先算成本。"}, "expected": ""},
+            {"scope": a2, "id": f"profile_{a2}", "kind": "profile", "data": {"name": "CritBot", "role": "Critic", "avatar": "cat", "projectId": pid, "soul": "专挑逻辑漏洞，只讲具体风险。"}, "expected": ""},
+            {"scope": g_id, "id": g_id, "kind": "group", "data": {"name": "Live Room", "members": [a1, a2], "guide": "聚焦可落地方案", "depth": 4, "kind": "project", "projectId": pid}, "expected": ""},
+        ]
+    )
+
+    seen_calls: list[dict[str, Any]] = []
+
+    def mock_stream_llm(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen_calls.append(body)
+        idx = len(seen_calls)
+        sse = (
+            f'data: {{"choices":[{{"delta":{{"content":"片段{idx}A-"}}}}]}}\n\n'
+            f'data: {{"choices":[{{"delta":{{"content":"片段{idx}B"}}}}]}}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_stream_llm)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "disc_stream_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+    dm = DiscussionManager(store, runtime)
+
+    async def _run() -> None:
+        # 1. Start round with first=a2 (rotates first speaker, keeps a1 as summary host) and depth=4 (8 opinion + 1 summary = 9).
+        saved1 = await dm.handle("discuss", {"group": g_id, "topic": "First question", "first": a2, "depth": 4})
+        rid1 = saved1["id"]
+
+        # discussion-status must return the round record without requiring topic.
+        status_rec = await dm.handle("discussion-status", {"group": g_id, "round": rid1})
+        assert status_rec["id"] == rid1 and status_rec["kind"] == "round"
+
+        events: list[dict[str, Any]] = []
+        async for line in dm.stream_round(g_id, rid1):
+            if line.strip():
+                events.append(json.loads(line))
+        types = [e["type"] for e in events]
+        assert types[0] == "snapshot"
+        assert "speaker_start" in types
+        assert types.count("delta") >= 9
+        assert "post_done" in types
+        assert types[-1] == "done"
+
+        final1 = store.get_record(rid1)
+        assert final1 and final1["data"]["status"] == "done"
+        posts1 = final1["data"]["posts"]
+        assert len(posts1) == 9
+        assert posts1[0]["member"] == a2
+        assert posts1[-1]["member"] == a1 and posts1[-1]["phase"] == "summary"
+
+        # Humanizer directive + member soul + group guide must reach the model.
+        first_sys = seen_calls[0]["messages"][0]["content"]
+        assert "表达风格准则" in first_sys
+        assert "专挑逻辑漏洞" in first_sys
+        assert "聚焦可落地方案" in first_sys
+
+        # 2. Second round carries recent history from round 1 and respects early conclude.
+        saved2 = await dm.handle("discuss", {"group": g_id, "topic": "Follow up round", "depth": 5})
+        rid2 = saved2["id"]
+        await dm.handle("discussion-conclude", {"group": g_id, "round": rid2})
+        async for _ in dm.stream_round(g_id, rid2):
+            pass
+        final2 = store.get_record(rid2)
+        assert final2 and final2["data"]["status"] == "done"
+        posts2 = final2["data"]["posts"]
+        assert len(posts2) < 11
+        assert posts2[-1]["phase"] == "summary" and posts2[-1]["member"] == a1
+        r2_user_prompt = "\n".join(
+            str(m.get("content") or "") for m in seen_calls[9]["messages"] if m.get("role") == "user"
+        )
+        assert "First question" in r2_user_prompt
+        assert "近期群聊记录" in r2_user_prompt
+
+        # 3. discussion-stop cancels a running round cleanly without requiring topic.
+        saved3 = await dm.handle("discuss", {"group": g_id, "topic": "Stop test", "depth": 3})
+        rid3 = saved3["id"]
+        assert await dm.handle("discussion-stop", {"group": g_id, "round": rid3}) is True
+        stopped = store.get_record(rid3)
+        assert stopped and stopped["data"]["status"] in ("stopped", "done")
+
+    asyncio.run(_run())
+    store.close()
+
+def test_react_multi_step_interleaved_thinking_and_reasoning_content(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+
+    store = Store(tmp_path / "interleaved_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {
+            "id": "deepseek",
+            "name": "DeepSeek",
+            "kind": "openai_compat",
+            "baseUrl": "https://api.deepseek.com/v1",
+            "apiKey": "sk-test",
+            "defaultModel": "deepseek-reasoner",
+        },
+        activate=True,
+    )
+
+    seen_reqs: list[dict[str, Any]] = []
+    step_no = {"n": 0}
+
+    def mock_reasoner(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen_reqs.append(body)
+        step_no["n"] += 1
+        n = step_no["n"]
+        if n == 1:
+            sse = (
+                'data: {"choices":[{"delta":{"reasoning_content":"First thought step 1"}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"Checking first..."}}]}\n\n'
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"tc1","function":{"name":"python_exec","arguments":"{\\"code\\":\\"print(1+1)\\"}"}}]}}]}\n\n'
+                'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":20,"completion_tokens":10}}\n\n'
+                "data: [DONE]\n\n"
+            )
+        elif n == 2:
+            sse = (
+                'data: {"choices":[{"delta":{"reasoning_content":"Second thought step 2"}}]}\n\n'
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"tc2","function":{"name":"python_exec","arguments":"{\\"code\\":\\"print(2+2)\\"}"}}]}}]}\n\n'
+                'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":40,"completion_tokens":10}}\n\n'
+                "data: [DONE]\n\n"
+            )
+        else:
+            sse = (
+                'data: {"choices":[{"delta":{"reasoning_content":"Third thought final"}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"Final result is 4."}}]}\n\n'
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":60,"completion_tokens":8}}\n\n'
+                "data: [DONE]\n\n"
+            )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_reasoner)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "interleaved_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+
+    events: list[dict[str, Any]] = []
+
+    async def _emit(ev: dict[str, Any]) -> None:
+        events.append(ev)
+
+    try:
+        res = asyncio.run(
+            runtime.run_chat_react(
+                {
+                    "scope": "",
+                    "threadId": "t_think",
+                    "messages": [{"role": "user", "text": "Compute twice"}],
+                    "agent": True,
+                },
+                session_id="interleaved_s1",
+                session_key="",
+                emit=_emit,
+            )
+        )
+        assert "Final result is 4." in res["text"]
+        assert len(seen_reqs) == 3
+
+        # Step 2 request must preserve Step 1 reasoning_content on the assistant tool_calls message.
+        s2_asst = [m for m in seen_reqs[1]["messages"] if m.get("role") == "assistant"]
+        assert len(s2_asst) == 1
+        assert s2_asst[0].get("reasoning_content") == "First thought step 1"
+
+        # Step 3 request must preserve reasoning_content for both Step 1 and Step 2.
+        s3_asst = [m for m in seen_reqs[2]["messages"] if m.get("role") == "assistant"]
+        assert len(s3_asst) == 2
+        assert s3_asst[0].get("reasoning_content") == "First thought step 1"
+        assert s3_asst[1].get("reasoning_content") == "Second thought step 2"
+
+        # Streamed thinking and tool events must carry accurate 1-based step indices.
+        think_steps = [(e["step"], e["thinking"]) for e in events if "thinking" in e]
+        assert think_steps == [
+            (1, "First thought step 1"),
+            (2, "Second thought step 2"),
+            (3, "Third thought final"),
+        ]
+        tool_steps = sorted({e["tool_result"]["step"] for e in events if "tool_result" in e})
+        assert tool_steps == [1, 2]
+    finally:
+        store.close()
+
+
+def test_discussion_task_assignment_parallel_execution_and_reports(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+    from backend.discussion import DiscussionManager
+
+    store = Store(tmp_path / "grp_task_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {
+            "id": "custom",
+            "name": "Mock",
+            "kind": "openai_compat",
+            "baseUrl": "https://mock/v1",
+            "apiKey": "k",
+            "defaultModel": "m1",
+        },
+        activate=True,
+    )
+
+    pid = "project_" + "66" * 12
+    a1 = "a_" + "41" * 12
+    a2 = "a_" + "42" * 12
+    g_auto = "group_" + "43" * 12
+    g_manual = "group_" + "44" * 12
+    store.commit(
+        [
+            {"scope": "shared", "id": pid, "kind": "project", "data": {"name": "TaskLab", "description": "Parallel"}, "expected": ""},
+            {"scope": a1, "id": f"profile_{a1}", "kind": "profile", "data": {"name": "Atlas", "role": "Calculator", "avatar": "fox", "projectId": pid, "soul": "用数据说话。"}, "expected": ""},
+            {"scope": a2, "id": f"profile_{a2}", "kind": "profile", "data": {"name": "Nova", "role": "Reviewer", "avatar": "cat", "projectId": pid, "soul": "专注风险核查。"}, "expected": ""},
+            {"scope": g_auto, "id": g_auto, "kind": "group", "data": {"name": "Auto Squad", "members": [a1, a2], "guide": "", "depth": 1, "workflow": "auto_execute", "kind": "project", "projectId": pid}, "expected": ""},
+            {"scope": g_manual, "id": g_manual, "kind": "group", "data": {"name": "Manual Squad", "members": [a1, a2], "guide": "", "depth": 1, "workflow": "plan_tasks", "kind": "project", "projectId": pid}, "expected": ""},
+        ]
+    )
+
+    def _sse_text(content: str) -> httpx.Response:
+        sse = (
+            f'data: {json.dumps({"choices": [{"delta": {"content": content}}]}, ensure_ascii=False)}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":15,"completion_tokens":8}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    def mock_collab(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_txt = body["messages"][0]["content"]
+        user_txt = body["messages"][-1]["content"]
+        all_user_txt = "\n".join(
+            str(m.get("content") or "") for m in body["messages"] if m.get("role") == "user"
+        )
+        if "任务拆解主持人" in sys_txt:
+            plan = [
+                {"member": a1, "title": "计算核心指标", "goal": "运行 Python 计算 6 * 7"},
+                {"member": a2, "title": "核查风险清单", "goal": "列出上线前 2 个关键风险"},
+            ]
+            return _sse_text("```json\n" + json.dumps(plan, ensure_ascii=False) + "\n```")
+        if "你的任务标题：计算核心指标" in all_user_txt:
+            if not any(m.get("role") == "tool" for m in body["messages"]):
+                sse = (
+                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"gt_py1","function":{"name":"python_exec","arguments":"{\\"code\\":\\"print(6*7)\\"}"}}]}}]}\n\n'
+                    'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":20,"completion_tokens":10}}\n\n'
+                    "data: [DONE]\n\n"
+                )
+                return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+            return _sse_text("计算完成，核心指标结果为 42。")
+        if "你的任务标题：核查风险清单" in all_user_txt:
+            return _sse_text("已核查完毕：需关注鉴权超时和并发冲突两项风险。")
+        if "刚刚在后台完成了自己分配到的任务" in sys_txt:
+            return _sse_text("进度已同步：我这边已完成任务并确认结果可用。")
+        if "全员进度总汇" in user_txt:
+            return _sse_text("全员汇总：两项任务均已完成，可以进入下一步。")
+        return _sse_text("讨论发言收到，同意拆分并行推进。")
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_collab)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "grp_task_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+    dm = DiscussionManager(store, runtime)
+
+    async def _run() -> None:
+        # 1. auto_execute: discuss -> summary -> plan JSON -> parallel tasks (with python_exec) -> reports -> final host sync.
+        saved = await dm.handle("discuss", {"group": g_auto, "topic": "准备发布检查", "workflow": "auto_execute", "depth": 1})
+        rid = saved["id"]
+        events: list[dict[str, Any]] = []
+        async for line in dm.stream_round(g_auto, rid):
+            if line.strip():
+                events.append(json.loads(line))
+        ev_types = [e["type"] for e in events]
+        assert "task_update" in ev_types
+        assert "speaker_start" in ev_types
+        assert "delta" in ev_types
+        assert "post_done" in ev_types
+        assert ev_types[-1] == "done"
+
+        final = store.get_record(rid)
+        assert final is not None
+        fdata = final["data"]
+        assert fdata["status"] == "done"
+        assert fdata["taskStage"] == "done"
+        tasks = fdata["tasks"]
+        assert len(tasks) == 2
+        assert all(t["status"] == "done" for t in tasks)
+        atlas_task = next(t for t in tasks if t["member"] == a1)
+        assert atlas_task["tracesCount"] >= 1
+        assert "42" in atlas_task["result"]
+        reports = [p for p in fdata["posts"] if p["phase"] == "report"]
+        assert len(reports) == 2
+        assert {p["taskId"] for p in reports} == {t["id"] for t in tasks}
+        assert fdata["posts"][-1]["phase"] == "summary"
+        assert "全员汇总" in fdata["posts"][-1]["text"]
+
+        # 2. Manual plan_tasks -> edited run-tasks flow.
+        saved_m = await dm.handle("discuss", {"group": g_manual, "topic": "评审上线方案", "workflow": "plan_tasks", "depth": 1})
+        rid_m = saved_m["id"]
+        async for _ in dm.stream_round(g_manual, rid_m):
+            pass
+        planned_rec = store.get_record(rid_m)
+        assert planned_rec and planned_rec["data"]["taskStage"] == "planned"
+        assert len(planned_rec["data"]["tasks"]) == 2
+
+        edited = [
+            {
+                "id": planned_rec["data"]["tasks"][0]["id"],
+                "member": a1,
+                "title": "计算核心指标",
+                "goal": "运行 Python 计算 6 * 7",
+            }
+        ]
+        await dm.handle("discussion-run-tasks", {"group": g_manual, "round": rid_m, "tasks": edited})
+        async for _ in dm.stream_round(g_manual, rid_m):
+            pass
+        done_m = store.get_record(rid_m)
+        assert done_m and done_m["data"]["taskStage"] == "done"
+        assert len(done_m["data"]["tasks"]) == 1
+        assert done_m["data"]["tasks"][0]["status"] == "done"
+
+        # 3. discussion-stop-tasks cancels active tasks cleanly.
+        stopped = await dm.handle("discussion-stop-tasks", {"group": g_manual, "round": rid_m})
+        assert stopped["data"]["taskStage"] == "done"
+
+    asyncio.run(_run())
+    store.close()
+
+def test_uncapped_group_turns_unlimited_depth_and_live_member_task_threads(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+    from backend.config import AgentConfig
+    from backend.discussion import DiscussionManager
+
+    assert not hasattr(AgentConfig(workdirs=[str(tmp_path)]), "max_steps")
+
+    store = Store(tmp_path / "uncapped_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {
+            "id": "custom",
+            "name": "Mock",
+            "kind": "openai_compat",
+            "baseUrl": "https://mock/v1",
+            "apiKey": "k",
+            "defaultModel": "m1",
+        },
+        activate=True,
+    )
+
+    pid = "project_" + "77" * 12
+    a1 = "a_" + "51" * 12
+    a2 = "a_" + "52" * 12
+    a3 = "a_" + "53" * 12
+    g_high = "group_" + "54" * 12
+    g_inf = "group_" + "55" * 12
+    g_exec = "group_" + "56" * 12
+    store.commit(
+        [
+            {"scope": "shared", "id": pid, "kind": "project", "data": {"name": "DeepLab", "description": "Uncapped"}, "expected": ""},
+            {"scope": a1, "id": f"profile_{a1}", "kind": "profile", "data": {"name": "Alpha", "role": "Builder", "avatar": "fox", "projectId": pid, "soul": "直接干脆。", "execMode": "yolo"}, "expected": ""},
+            {"scope": a2, "id": f"profile_{a2}", "kind": "profile", "data": {"name": "Beta", "role": "Analyst", "avatar": "cat", "projectId": pid, "soul": "严谨核实。", "execMode": "auto"}, "expected": ""},
+            {"scope": a3, "id": f"profile_{a3}", "kind": "profile", "data": {"name": "Gamma", "role": "Critic", "avatar": "owl", "projectId": pid, "soul": "专注边界。", "execMode": "auto"}, "expected": ""},
+            {"scope": g_high, "id": g_high, "kind": "group", "data": {"name": "High Turns", "members": [a1, a2, a3], "guide": "", "depth": 14, "kind": "project", "projectId": pid}, "expected": ""},
+            {"scope": g_inf, "id": g_inf, "kind": "group", "data": {"name": "Free Loop", "members": [a1, a2], "guide": "", "depth": 0, "kind": "project", "projectId": pid}, "expected": ""},
+            {"scope": g_exec, "id": g_exec, "kind": "group", "data": {"name": "Live Exec", "members": [a1, a2], "guide": "", "depth": 1, "workflow": "auto_execute", "kind": "project", "projectId": pid}, "expected": ""},
+        ]
+    )
+
+    def _sse_text(content: str, reasoning: str = "") -> httpx.Response:
+        chunks: list[str] = []
+        if reasoning:
+            chunks.append(f'data: {json.dumps({"choices": [{"delta": {"reasoning_content": reasoning}}]}, ensure_ascii=False)}\n\n')
+        chunks.append(f'data: {json.dumps({"choices": [{"delta": {"content": content}}]}, ensure_ascii=False)}\n\n')
+        chunks.append('data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":6}}\n\n')
+        chunks.append("data: [DONE]\n\n")
+        return httpx.Response(200, text="".join(chunks), headers={"content-type": "text/event-stream"})
+
+    alpha_steps = {"n": 0}
+    target_tool_steps = 28
+
+    def mock_llm(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_txt = body["messages"][0]["content"]
+        all_user_txt = "\n".join(str(m.get("content") or "") for m in body["messages"] if m.get("role") == "user")
+        if "任务拆解主持人" in sys_txt:
+            plan = [
+                {"member": a1, "title": "连续工具长程计算", "goal": "连续运行 28 次 python_exec 验证无步数限制"},
+                {"member": a2, "title": "快速核对边界", "goal": "整理 2 条核对要点"},
+            ]
+            return _sse_text("```json\n" + json.dumps(plan, ensure_ascii=False) + "\n```")
+        if "你的任务标题：连续工具长程计算" in all_user_txt:
+            tool_done = sum(1 for m in body["messages"] if m.get("role") == "tool")
+            if tool_done < target_tool_steps:
+                alpha_steps["n"] += 1
+                k = tool_done + 1
+                sse = (
+                    f'data: {json.dumps({"choices": [{"delta": {"reasoning_content": f"Step {k} reasoning"}}]}, ensure_ascii=False)}\n\n'
+                    f'data: {json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": f"py_{k}", "function": {"name": "python_exec", "arguments": json.dumps({"code": f"print({k})"})}}]}}]}, ensure_ascii=False)}\n\n'
+                    'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":18,"completion_tokens":8}}\n\n'
+                    "data: [DONE]\n\n"
+                )
+                return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+            return _sse_text(f"全部 {target_tool_steps} 次计算完成。", reasoning="Final verification reasoning")
+        if "你的任务标题：快速核对边界" in all_user_txt:
+            return _sse_text("边界核对完毕，共 2 条要点。", reasoning="Checking boundaries")
+        if "刚刚在后台完成了自己分配到的任务" in sys_txt:
+            return _sse_text("我这边任务已跑完并回传结果。")
+        if "全员进度总汇" in all_user_txt:
+            return _sse_text("全员汇总完成。")
+        return _sse_text("观点推进中。")
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_llm)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "uncapped_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+    dm = DiscussionManager(store, runtime)
+
+    async def _run() -> None:
+        # 1. High turn count: 3 members * 14 rounds = 42 opinions + 1 summary = 43 posts (> old 36 cap).
+        saved_h = await dm.handle("discuss", {"group": g_high, "topic": "Deep multi-round debate", "depth": 14})
+        rid_h = saved_h["id"]
+        async for _ in dm.stream_round(g_high, rid_h):
+            pass
+        rec_h = store.get_record(rid_h)
+        assert rec_h and rec_h["data"]["status"] == "done"
+        assert rec_h["data"]["limit"] == 43
+        assert len(rec_h["data"]["posts"]) == 43
+        assert rec_h["data"]["posts"][-1]["phase"] == "summary"
+
+        # 2. depth=0 unlimited mode continues past default turns and concludes cleanly when requested.
+        saved_i = await dm.handle("discuss", {"group": g_inf, "topic": "Open ended brainstorm", "depth": 0})
+        rid_i = saved_i["id"]
+        assert saved_i["data"]["limit"] == 0
+        opinion_count = 0
+        async for line in dm.stream_round(g_inf, rid_i):
+            if not line.strip():
+                continue
+            ev = json.loads(line)
+            if ev.get("type") == "post_done":
+                opinion_count = len(ev["record"]["data"]["posts"])
+                if opinion_count >= 14:
+                    await dm.handle("discussion-conclude", {"group": g_inf, "round": rid_i})
+        rec_i = store.get_record(rid_i)
+        assert rec_i and rec_i["data"]["status"] == "done"
+        assert len(rec_i["data"]["posts"]) >= 15
+        assert rec_i["data"]["posts"][-1]["phase"] == "summary"
+
+        # 3. Member task execution runs 28 consecutive tool steps (no cap) and streams live inside member's own thread.
+        saved_e = await dm.handle("discuss", {"group": g_exec, "topic": "Run uncapped task", "workflow": "auto_execute", "depth": 1})
+        rid_e = saved_e["id"]
+        alpha_thread_id = ""
+        thread_stream_task: asyncio.Task[list[dict[str, Any]]] | None = None
+        seen_active_in_list = False
+
+        async def _consume_thread(tid: str) -> list[dict[str, Any]]:
+            collected: list[dict[str, Any]] = []
+            async for tline in dm.stream_task_thread(tid):
+                if tline.strip():
+                    collected.append(json.loads(tline))
+            return collected
+
+        async for line in dm.stream_round(g_exec, rid_e):
+            if not line.strip():
+                continue
+            ev = json.loads(line)
+            if ev.get("type") == "task_update" and not alpha_thread_id:
+                for t in ev["record"]["data"].get("tasks") or []:
+                    if t.get("member") == a1 and t.get("threadId"):
+                        alpha_thread_id = t["threadId"]
+                        active_list = dm.list_active_task_threads()
+                        if any(x["threadId"] == alpha_thread_id for x in active_list):
+                            seen_active_in_list = True
+                        thread_stream_task = asyncio.create_task(_consume_thread(alpha_thread_id))
+                        break
+
+        assert alpha_thread_id.startswith("thread_")
+        assert thread_stream_task is not None
+        thread_events = await thread_stream_task
+        t_types = [e["type"] for e in thread_events]
+        assert t_types[0] == "snapshot"
+        assert t_types[-1] == "done"
+        assert seen_active_in_list or any(e.get("active") for e in thread_events if e["type"] == "snapshot")
+        assert "thinking" in t_types or "tool_result" in t_types
+
+        final_e = store.get_record(rid_e)
+        assert final_e and final_e["data"]["taskStage"] == "done"
+        alpha_task = next(t for t in final_e["data"]["tasks"] if t["member"] == a1)
+        assert alpha_task["status"] == "done"
+        assert alpha_task["tracesCount"] == target_tool_steps
+        assert f"全部 {target_tool_steps} 次计算完成" in alpha_task["result"]
+
+        # Thread and turn persisted under member a1's scope with full multi-step thinking and traces.
+        th_rec = store.get_record(alpha_thread_id)
+        assert th_rec and th_rec["scope"] == a1
+        assert th_rec["data"]["groupId"] == g_exec
+        assert th_rec["data"]["roundId"] == rid_e
+        assert th_rec["data"]["taskId"] == alpha_task["id"]
+        turn_rec = store.get_record(alpha_task["turnId"])
+        assert turn_rec and turn_rec["scope"] == a1
+        asst_msg = turn_rec["data"]["messages"][1]
+        assert len(asst_msg.get("traces") or []) == target_tool_steps
+        assert len(asst_msg.get("thinkingSteps") or []) >= target_tool_steps
+        assert f"全部 {target_tool_steps} 次计算完成" in asst_msg["text"]
+        assert not any(x["threadId"] == alpha_thread_id for x in dm.list_active_task_threads())
+
+    asyncio.run(_run())
+    store.close()
+
+def test_discussion_anti_drift_moderator_convergence_and_omni_empty_scope(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+    from backend.discussion import DiscussionManager
+    from backend.prompts import MEETING_SYSTEM_PROMPT
+
+    assert "严禁流程内耗" in MEETING_SYSTEM_PROMPT
+    assert "严禁虚构现实时间表" in MEETING_SYSTEM_PROMPT
+
+    store = Store(tmp_path / "antidrift_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {
+            "id": "custom",
+            "name": "Mock",
+            "kind": "openai_compat",
+            "baseUrl": "https://mock/v1",
+            "apiKey": "k",
+            "defaultModel": "m1",
+        },
+        activate=True,
+    )
+
+    pid = "project_" + "88" * 12
+    a1 = "a_" + "61" * 12
+    g_inf = "group_" + "62" * 12
+    g_fin = "group_" + "63" * 12
+    # Put non-empty assistant a1 FIRST so Omni ("") is NOT people[0].
+    store.commit(
+        [
+            {"scope": "shared", "id": pid, "kind": "project", "data": {"name": "RLLab", "description": "RL"}, "expected": ""},
+            {"scope": "", "id": "profile", "kind": "profile", "data": {"name": "Omni", "role": "Algorithm", "avatar": "whale", "projectId": pid, "soul": "专注公式与机制。", "execMode": "yolo"}, "expected": ""},
+            {"scope": a1, "id": f"profile_{a1}", "kind": "profile", "data": {"name": "Critic", "role": "Theory", "avatar": "fox", "projectId": pid, "soul": "专查理论假设。", "execMode": "yolo"}, "expected": ""},
+            {"scope": g_inf, "id": g_inf, "kind": "group", "data": {"name": "RL Free", "members": [a1, ""], "guide": "", "depth": 0, "workflow": "auto_execute", "kind": "project", "projectId": pid}, "expected": ""},
+            {"scope": g_fin, "id": g_fin, "kind": "group", "data": {"name": "RL Six", "members": [a1, ""], "guide": "", "depth": 6, "workflow": "discuss", "kind": "project", "projectId": pid}, "expected": ""},
+        ]
+    )
+
+    speaker_prompts: list[str] = []
+    speaker_all_user: list[str] = []
+    mod_calls: dict[str, int] = {"inf": 0, "fin": 0}
+    cur_mode = {"name": "inf"}
+
+    def _sse_text(content: str) -> httpx.Response:
+        sse = (
+            f'data: {json.dumps({"choices": [{"delta": {"content": content}}]}, ensure_ascii=False)}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":6}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    def mock_llm(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_txt = str(body["messages"][0].get("content") or "")
+        user_txt = str(body["messages"][-1].get("content") or "")
+        if "群聊主持人兼防跑偏审校" in sys_txt:
+            key = cur_mode["name"]
+            mod_calls[key] += 1
+            if key == "inf":
+                if mod_calls[key] == 1:
+                    return _sse_text("ACTION: CONTINUE\nFOCUS: 停止讨论模板字段，改为推导优势函数与方差缩减公式")
+                return _sse_text("ACTION: CONCLUDE\nFOCUS: 已就核心目标函数与对比基线达成实质共识")
+            return _sse_text("ACTION: CONCLUDE\nFOCUS: 第2/4轮纠偏：紧扣样本效率下界继续论证")
+        if "任务拆解主持人" in sys_txt:
+            plan = [
+                {"member": a1, "title": "推导理论边界", "goal": "给出策略梯度方差上界"},
+                {"member": "main", "title": "编写原型公式", "goal": "实现新优势估计伪代码"},
+            ]
+            return _sse_text("```json\n" + json.dumps(plan, ensure_ascii=False) + "\n```")
+        if "你的任务标题：推导理论边界" in user_txt:
+            return _sse_text("Critic 完成理论边界推导。")
+        if "你的任务标题：编写原型公式" in user_txt:
+            return _sse_text("Omni 完成优势估计原型公式。")
+        if "刚刚在后台完成了自己分配到的任务" in sys_txt:
+            return _sse_text("任务结果已同步回群。")
+        if "全员进度总汇" in user_txt:
+            return _sse_text("全员汇总完毕。")
+        if "本轮主要发言：" in user_txt:
+            return _sse_text("主持人总结：聚焦于新优势估计机制。")
+        speaker_prompts.append(user_txt)
+        speaker_all_user.append(
+            "\n".join(str(m.get("content") or "") for m in body["messages"] if m.get("role") == "user")
+        )
+        return _sse_text("建议采用多步基线差分来降低稀疏奖励下的方差。")
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_llm)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "antidrift_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+    dm = DiscussionManager(store, runtime)
+
+    async def _run() -> None:
+        # 1. Unlimited depth=0 + auto_execute: moderator steers Round 3 and auto-concludes at Round 3.
+        cur_mode["name"] = "inf"
+        saved_inf = await dm.handle(
+            "discuss",
+            {"group": g_inf, "topic": "设计一个新的稀疏奖励RL方法", "workflow": "auto_execute", "depth": 0},
+        )
+        rid_inf = saved_inf["id"]
+        async for _ in dm.stream_round(g_inf, rid_inf):
+            pass
+
+        rec_inf = store.get_record(rid_inf)
+        assert rec_inf is not None
+        rdata = rec_inf["data"]
+        assert rdata["status"] == "done"
+        assert rdata["taskStage"] == "done"
+        assert mod_calls["inf"] == 2
+        # Verify speaker prompts carry workflow awareness, recency-anchored topic, and moderator FOCUS.
+        assert "讨论结束后系统会自动汇总并拆解可执行任务" in speaker_all_user[0]
+        assert speaker_prompts[0].rstrip().endswith("设计一个新的稀疏奖励RL方法")
+        assert any("【主持人纠偏与本轮焦点】：停止讨论模板字段，改为推导优势函数与方差缩减公式" in p for p in speaker_prompts[4:6])
+
+        # Verify Omni (id == "") task attribution is NOT hijacked by people[0] (a1).
+        tasks = rdata["tasks"]
+        assert len(tasks) == 2
+        omni_task = next(t for t in tasks if t["title"] == "编写原型公式")
+        critic_task = next(t for t in tasks if t["title"] == "推导理论边界")
+        assert omni_task["member"] == ""
+        assert critic_task["member"] == a1
+        omni_th = store.get_record(omni_task["threadId"])
+        critic_th = store.get_record(critic_task["threadId"])
+        assert omni_th is not None and (omni_th.get("scope") or "") == ""
+        assert critic_th is not None and critic_th.get("scope") == a1
+
+        reports = [p for p in rdata["posts"] if p["phase"] == "report"]
+        assert len(reports) == 2
+        omni_report = next(p for p in reports if p["taskId"] == omni_task["id"])
+        critic_report = next(p for p in reports if p["taskId"] == critic_task["id"])
+        assert omni_report["member"] == ""
+        assert critic_report["member"] == a1
+
+        # 2. Finite depth=6: moderator runs every 2 rounds for FOCUS steering but never stops early.
+        cur_mode["name"] = "fin"
+        speaker_prompts.clear()
+        saved_fin = await dm.handle(
+            "discuss",
+            {"group": g_fin, "topic": "优化连续控制策略稳定性", "workflow": "discuss", "depth": 6},
+        )
+        rid_fin = saved_fin["id"]
+        async for _ in dm.stream_round(g_fin, rid_fin):
+            pass
+
+        rec_fin = store.get_record(rid_fin)
+        assert rec_fin and rec_fin["data"]["status"] == "done"
+        assert len(rec_fin["data"]["posts"]) == 13
+        assert mod_calls["fin"] == 2
+        assert any("第2/4轮纠偏：紧扣样本效率下界继续论证" in p for p in speaker_prompts[4:])
+
+    asyncio.run(_run())
+    store.close()
+
+def test_discussion_session_reuse_cache_prefix_and_member_thread_continuity(tmp_path: Path) -> None:
+    from backend.agent import AgentRuntime
+    from backend.discussion import DiscussionManager
+
+    store = Store(tmp_path / "reuse_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    cfg_mgr.upsert_provider(
+        {
+            "id": "openai",
+            "name": "OpenAI Mock",
+            "kind": "openai_compat",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "sk-mock",
+            "defaultModel": "gpt-4o",
+        },
+        activate=True,
+    )
+
+    pid = "project_" + "99" * 12
+    a1 = "a_" + "71" * 12
+    g_id = "group_" + "72" * 12
+    store.commit(
+        [
+            {"scope": "shared", "id": pid, "kind": "project", "data": {"name": "ReuseLab", "description": "Reuse"}, "expected": ""},
+            {"scope": "", "id": "profile", "kind": "profile", "data": {"name": "Omni", "role": "综合助理", "avatar": "whale", "projectId": pid, "soul": "直接给出机制。", "execMode": "yolo"}, "expected": ""},
+            {"scope": a1, "id": f"profile_{a1}", "kind": "profile", "data": {"name": "Peer", "role": "个人助理", "avatar": "fox", "projectId": pid, "soul": "核查假设。", "execMode": "yolo"}, "expected": ""},
+            {"scope": g_id, "id": g_id, "kind": "group", "data": {"name": "Reuse Squad", "members": ["", a1], "guide": "", "depth": 3, "workflow": "auto_execute", "kind": "project", "projectId": pid}, "expected": ""},
+        ]
+    )
+
+    omni_disc_reqs: list[dict[str, Any]] = []
+    omni_task_reqs: list[dict[str, Any]] = []
+    final_sync_prompts: list[str] = []
+    long_report_marker = "长报告尾段关键核对结论_XYZ987"
+    long_report_body = ("详细实验观测数据记录。" * 42) + long_report_marker
+    round_tag = {"n": 1}
+
+    def _sse_text(content: str) -> httpx.Response:
+        sse = (
+            f'data: {json.dumps({"choices": [{"delta": {"content": content}}]}, ensure_ascii=False)}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":8}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    def mock_llm(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        msgs = body["messages"]
+        sys_txt = str(msgs[0].get("content") or "")
+        tail_txt = str(msgs[-1].get("content") or "")
+        if "任务拆解主持人" in sys_txt:
+            n = round_tag["n"]
+            plan = [
+                {"member": "main", "title": f"主方案第{n}轮", "goal": f"推进第{n}轮核心公式"},
+                {"member": a1, "title": f"核查第{n}轮", "goal": f"核查第{n}轮边界条件"},
+            ]
+            return _sse_text("```json\n" + json.dumps(plan, ensure_ascii=False) + "\n```")
+        if "你正在执行群聊协作中分配给你的任务" in tail_txt:
+            if "你的任务标题：主方案第" in tail_txt:
+                omni_task_reqs.append(body)
+                return _sse_text(f"Omni 完成第{round_tag['n']}轮公式实现。")
+            return _sse_text(f"Peer 完成第{round_tag['n']}轮边界核查。")
+        if "刚刚在后台完成了自己分配到的任务" in sys_txt:
+            if "直接给出机制。" in sys_txt:
+                return _sse_text(long_report_body)
+            return _sse_text("Peer 已同步核查结论。")
+        if "全员进度总汇" in tail_txt:
+            final_sync_prompts.append(tail_txt)
+            return _sse_text("全员汇总完成，未截断。")
+        if "你的个人身份与说话风格：\n直接给出机制。" in sys_txt:
+            omni_disc_reqs.append(body)
+            if "本轮主要发言已如上" in tail_txt:
+                return _sse_text("收尾汇总：核心方案已收敛。")
+            return _sse_text(f"Omni 第 {len(omni_disc_reqs)} 次机制推演。")
+        return _sse_text("Peer 实质点评与反例。")
+
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=LLMClient(transport=httpx.MockTransport(mock_llm)),
+        approvals=ApprovalHub(),
+        skills=SkillManager(tmp_path / "reuse_skills", ROOT),
+        mcp=MCPManager(store, ROOT),
+    )
+    dm = DiscussionManager(store, runtime)
+
+    async def _run() -> None:
+        # 1. Round 1: verify KV-cache prefix stability, stable prompt_cache_key, and non-truncated final host sync.
+        round_tag["n"] = 1
+        s1 = await dm.handle("discuss", {"group": g_id, "topic": "设计低方差策略梯度", "workflow": "auto_execute", "depth": 3})
+        r1_id = s1["id"]
+        async for _ in dm.stream_round(g_id, r1_id):
+            pass
+
+        # 3 speaker turns + 1 host summary = 4 requests from Omni.
+        assert len(omni_disc_reqs) == 4
+        sys_prompts = {r["messages"][0]["content"] for r in omni_disc_reqs}
+        assert len(sys_prompts) == 1
+        # Automatic complementary lens injected for the generic assistant role.
+        assert "核心方案构想与主架构" in next(iter(sys_prompts))
+        headers = {r["messages"][1]["content"] for r in omni_disc_reqs}
+        assert len(headers) == 1
+        cache_keys = {r.get("prompt_cache_key") for r in omni_disc_reqs}
+        assert len(cache_keys) == 1 and str(next(iter(cache_keys))).startswith("oc-grp-")
+        # Exact append-only prefix growth from Turn 1 -> Turn 2 -> Turn 3 -> host_summary.
+        assert omni_disc_reqs[0]["messages"][:2] == omni_disc_reqs[1]["messages"][:2]
+        assert omni_disc_reqs[1]["messages"][:-1] == omni_disc_reqs[2]["messages"][: len(omni_disc_reqs[1]["messages"]) - 1]
+        assert omni_disc_reqs[2]["messages"][:-1] == omni_disc_reqs[3]["messages"][: len(omni_disc_reqs[2]["messages"]) - 1]
+        # Final host sync includes the tail of >500-char member report without 300-char cutoff.
+        assert final_sync_prompts and long_report_marker in final_sync_prompts[0]
+
+        r1 = store.get_record(r1_id)
+        assert r1 and r1["data"]["taskStage"] == "done"
+        omni_t1 = next(t for t in r1["data"]["tasks"] if t["member"] == "")
+        peer_t1 = next(t for t in r1["data"]["tasks"] if t["member"] == a1)
+        assert omni_t1["threadId"].startswith("thread_") and omni_t1["questionId"].startswith("msg_")
+        assert peer_t1["threadId"].startswith("thread_") and peer_t1["questionId"].startswith("msg_")
+
+        # 2. Round 2: reuses the exact same threadId per member and feeds Round 1 turns into run_chat_react().
+        round_tag["n"] = 2
+        s2 = await dm.handle("discuss", {"group": g_id, "topic": "继续深化公式收敛", "workflow": "auto_execute", "depth": 1})
+        r2_id = s2["id"]
+        async for _ in dm.stream_round(g_id, r2_id):
+            pass
+
+        r2 = store.get_record(r2_id)
+        assert r2 and r2["data"]["taskStage"] == "done"
+        omni_t2 = next(t for t in r2["data"]["tasks"] if t["member"] == "")
+        peer_t2 = next(t for t in r2["data"]["tasks"] if t["member"] == a1)
+        assert omni_t2["threadId"] == omni_t1["threadId"]
+        assert peer_t2["threadId"] == peer_t1["threadId"]
+        assert omni_t2["questionId"] != omni_t1["questionId"]
+        assert len(omni_task_reqs) == 2
+        r2_task_history = "\n".join(str(m.get("content") or "") for m in omni_task_reqs[1]["messages"])
+        assert "Omni 完成第1轮公式实现" in r2_task_history
+
+        # 3. Archiving a member's reused thread causes Round 3 to allocate a brand-new threadId.
+        omni_th = store.get_record(omni_t1["threadId"])
+        assert omni_th is not None
+        store.commit(
+            [
+                {
+                    "scope": "",
+                    "id": omni_th["id"],
+                    "kind": "thread",
+                    "data": {**omni_th["data"], "status": "archived"},
+                    "expected": omni_th["version"],
+                }
+            ]
+        )
+        round_tag["n"] = 3
+        s3 = await dm.handle("discuss", {"group": g_id, "topic": "开新归档后的轮次", "workflow": "auto_execute", "depth": 1})
+        r3_id = s3["id"]
+        async for _ in dm.stream_round(g_id, r3_id):
+            pass
+        r3 = store.get_record(r3_id)
+        assert r3 is not None
+        omni_t3 = next(t for t in r3["data"]["tasks"] if t["member"] == "")
+        peer_t3 = next(t for t in r3["data"]["tasks"] if t["member"] == a1)
+        assert omni_t3["threadId"] != omni_t1["threadId"]
+        assert peer_t3["threadId"] == peer_t1["threadId"]
+
+        # 4. Orphaned executing round reconciles cleanly on stream_round reconnect.
+        orphan_id = "round_" + "ab" * 12
+        store.commit(
+            [
+                {
+                    "scope": g_id,
+                    "id": orphan_id,
+                    "kind": "round",
+                    "data": {
+                        "topic": "Interrupted round",
+                        "started": 1000,
+                        "host": "",
+                        "status": "done",
+                        "mode": "model",
+                        "people": [{"id": "", "name": "Omni", "avatar": "whale", "role": "综合助理"}],
+                        "posts": [],
+                        "speaker": "",
+                        "phase": "summary",
+                        "limit": 2,
+                        "taskStage": "executing",
+                        "tasks": [{"id": "gtask_1", "member": "", "title": "T", "goal": "G", "status": "running"}],
+                    },
+                    "expected": "",
+                }
+            ]
+        )
+        orphan_events = [json.loads(line) async for line in dm.stream_round(g_id, orphan_id) if line.strip()]
+        assert orphan_events and orphan_events[0]["type"] == "snapshot"
+        reconciled = store.get_record(orphan_id)
+        assert reconciled is not None
+        assert reconciled["data"]["taskStage"] == "done"
+        assert reconciled["data"]["tasks"][0]["status"] == "stopped"
+
+    asyncio.run(_run())
+    store.close()
+
+
+def test_fs_write_edit_diff_metadata_and_workspace_file_api(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.approval import ApprovalHub
+    from backend.config import AgentConfig, ConfigManager
+    from backend.server import create_app
+    from backend.tools.filesystem import _fs_edit, _fs_write
+    from backend.tools.registry import ToolContext
+
+    workdir = tmp_path / "work"
+    workdir.mkdir(parents=True)
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret", encoding="utf-8")
+
+    data_dir = tmp_path / "data"
+    store = Store(data_dir)
+    proj_root = Path(__file__).resolve().parent.parent
+    cfg_mgr = ConfigManager(store, proj_root)
+    approvals = ApprovalHub()
+    cfg = AgentConfig(workdirs=[str(workdir)])
+    ctx = ToolContext(store=store, config_mgr=cfg_mgr, approvals=approvals, scope="", session_id="s1", agent_cfg=cfg)
+
+    async def _run_tools() -> None:
+        raw_new = await _fs_write({"path": "demo.py", "content": "a = 1\nb = 2\n"}, ctx)
+        res_new = json.loads(raw_new)
+        assert res_new["ok"] is True
+        assert res_new["created"] is True
+        assert res_new["lines"] == 2
+        assert res_new["added"] == 2
+        assert res_new["removed"] == 0
+        assert "+a = 1" in res_new["diff"]
+        assert res_new["bytes"] == len("a = 1\nb = 2\n".encode("utf-8"))
+
+        raw_edit = await _fs_edit({"path": "demo.py", "target": "b = 2", "replacement": "b = 20\nc = 30"}, ctx)
+        res_edit = json.loads(raw_edit)
+        assert res_edit["ok"] is True
+        assert res_edit["replacements"] == 1
+        assert res_edit["added"] == 2
+        assert res_edit["removed"] == 1
+        assert "-b = 2" in res_edit["diff"]
+        assert "+b = 20" in res_edit["diff"]
+
+        raw_overwrite = await _fs_write({"path": "demo.py", "content": "x = 9\n"}, ctx)
+        res_ow = json.loads(raw_overwrite)
+        assert res_ow["ok"] is True
+        assert res_ow["created"] is False
+        assert res_ow["added"] >= 1
+        assert res_ow["removed"] >= 1
+
+    asyncio.run(_run_tools())
+    store.close()
+
+    app = create_app(
+        data_dir=tmp_path / "api_data",
+        project_root=Path(__file__).resolve().parent.parent,
+        mode="server",
+        token="test-token",
+        no_auth=True,
+    )
+    with TestClient(app) as client:
+        ok_cfg = client.post(
+            "/api/agent/command",
+            json={"action": "agent_config", "configOp": {"op": "update", "config": {"workdirs": [str(workdir)]}}},
+        )
+        assert ok_cfg.status_code == 200
+
+        full_resp = client.post(
+            "/api/agent/command",
+            json={"action": "workspace_file", "fileOp": {"path": str(workdir / "demo.py")}},
+        )
+        assert full_resp.status_code == 200
+        body = full_resp.json()
+        assert body["ok"] is True
+        assert body["name"] == "demo.py"
+        assert body["content"] == "x = 9\n"
+        assert body["lines"] == 1
+        assert body["truncated"] is False
+
+        oob_resp = client.post(
+            "/api/agent/command",
+            json={"action": "workspace_file", "fileOp": {"path": str(outside)}},
+        )
+        assert oob_resp.status_code == 403
+
+        miss_resp = client.post(
+            "/api/agent/command",
+            json={"action": "workspace_file", "fileOp": {"path": str(workdir / "missing.py")}},
+        )
+        assert miss_resp.status_code == 404
+
+
+def test_pause_hub_and_file_rollback_manager(tmp_path: Path) -> None:
+    from backend.approval import FileRollbackManager, PauseHub
+
+    workdir = tmp_path / "work"
+    workdir.mkdir(parents=True)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep", encoding="utf-8")
+
+    # Test FileRollbackManager for edit and newly created files.
+    rm = FileRollbackManager()
+    edited = workdir / "a.py"
+    edited.write_text("v1\n", encoding="utf-8")
+    snap_edit = rm.record("s1", str(edited), True, "v1\n", "v2\n", "fs_edit")
+    edited.write_text("v2\n", encoding="utf-8")
+    rb_res = rm.rollback(snap_edit, [str(workdir)])
+    assert rb_res["rolledBack"] is True
+    assert edited.read_text(encoding="utf-8") == "v1\n"
+    redo_res = rm.redo(snap_edit, [str(workdir)])
+    assert redo_res["rolledBack"] is False
+    assert edited.read_text(encoding="utf-8") == "v2\n"
+
+    created = workdir / "new.py"
+    created.write_text("hello\n", encoding="utf-8")
+    snap_new = rm.record("s1", str(created), False, None, "hello\n", "fs_write")
+    rb_new = rm.rollback(snap_new, [str(workdir)])
+    assert rb_new["existed"] is False
+    assert not created.exists()
+    rm.redo(snap_new, [str(workdir)])
+    assert created.read_text(encoding="utf-8") == "hello\n"
+
+    snap_oob = rm.record("s1", str(outside), True, "keep", "bad", "fs_write")
+    with pytest.raises(PermissionError):
+        rm.rollback(snap_oob, [str(workdir)])
+
+    # Test PauseHub lifecycle.
+    hub = PauseHub()
+    assert hub.request_pause("sess_x") is False
+    hub.register_run("sess_x")
+    assert hub.request_pause("sess_x", "check") is True
+    assert hub.has_pause_request("sess_x") is True
+    assert hub.consume_pause_request("sess_x") == "check"
+    assert hub.has_pause_request("sess_x") is False
+
+    async def _run_pause() -> None:
+        emitted: list[dict[str, Any]] = []
+
+        async def _emit(ev: dict[str, Any]) -> None:
+            emitted.append(ev)
+
+        task = asyncio.create_task(
+            hub.wait_for_resume(
+                session_id="sess_x",
+                kind="decision_point",
+                step=1,
+                title="Confirm write",
+                summary="Check first",
+                reason="auto",
+                emit=_emit,
+            )
+        )
+        await asyncio.sleep(0.05)
+        pending = hub.list_pending()
+        assert len(pending) == 1
+        assert hub.resolve(pending[0]["id"], "continue", "use option B") is True
+        out = await task
+        assert out.decision == "continue"
+        assert out.feedback == "use option B"
+        assert emitted and "pause" in emitted[0]
+
+    asyncio.run(_run_pause())
+    hub.unregister_run("sess_x")
+
+
+def test_react_key_decision_pause_feedback_continue_and_abort_save(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from langchain_core.messages import AIMessageChunk
+
+    from backend.approval import ApprovalHub, FileRollbackManager, PauseHub
+    from backend.agent import AgentRuntime
+    from backend.config import ConfigManager
+    from backend.llm import LLMClient
+    from backend.server import create_app
+    from backend.tools.mcp_manager import MCPManager
+    from backend.tools.skills import SkillManager
+
+    workdir = tmp_path / "work"
+    workdir.mkdir(parents=True)
+    target = workdir / "demo.py"
+    target.write_text("val = 1\n", encoding="utf-8")
+
+    data_dir = tmp_path / "data"
+    store = Store(data_dir)
+    proj_root = Path(__file__).resolve().parent.parent
+    cfg_mgr = ConfigManager(store, proj_root)
+    cfg_mgr.update_agent_config({"workdirs": [str(workdir)], "allowShell": False, "allowPython": False})
+    cfg_mgr.upsert_provider(
+        {
+            "id": "mock_p",
+            "name": "Mock",
+            "kind": "openai_compat",
+            "baseUrl": "https://mock.local/v1",
+            "apiKey": "sk-mock",
+            "defaultModel": "gpt-4o",
+            "models": ["gpt-4o"],
+            "contextWindow": 128000,
+        },
+        activate=True,
+    )
+
+    seen_prompts: list[str] = []
+    call_idx = {"n": 0}
+
+    class _FakeModel:
+        def bind_tools(self, _tools: Any, **_kw: Any) -> Any:
+            return self
+
+        async def astream(self, msgs: list[Any]) -> Any:
+            call_idx["n"] += 1
+            joined = "\n".join(str(getattr(m, "content", "")) for m in msgs)
+            seen_prompts.append(joined)
+            if call_idx["n"] == 1:
+                yield AIMessageChunk(
+                    content="Planning write",
+                    tool_call_chunks=[
+                        {
+                            "name": "fs_edit",
+                            "args": json.dumps({"path": str(target), "target": "val = 1", "replacement": "val = 2"}),
+                            "id": "call_w1",
+                            "index": 0,
+                        }
+                    ],
+                )
+            elif call_idx["n"] == 2:
+                # Feedback should have arrived before executing fs_edit.
+                yield AIMessageChunk(content="Applied feedback B cleanly.")
+            else:
+                yield AIMessageChunk(
+                    content="Partial work ",
+                    tool_call_chunks=[
+                        {
+                            "name": "fs_edit",
+                            "args": json.dumps({"path": str(target), "target": "val = 1", "replacement": "val = 3"}),
+                            "id": "call_w2",
+                            "index": 0,
+                        }
+                    ],
+                )
+
+    class _FakeLLM(LLMClient):
+        def build_chat_model(self, *args: Any, **kwargs: Any) -> Any:
+            return _FakeModel(), None
+
+    approvals = ApprovalHub()
+    pauses = PauseHub()
+    rollbacks = FileRollbackManager()
+    runtime = AgentRuntime(
+        store=store,
+        config_mgr=cfg_mgr,
+        llm=_FakeLLM(),
+        approvals=approvals,
+        skills=SkillManager(data_dir, proj_root),
+        mcp=MCPManager(store, proj_root),
+        pauses=pauses,
+        rollbacks=rollbacks,
+    )
+
+    async def _run_scenarios() -> None:
+        events: list[dict[str, Any]] = []
+
+        async def _emit(ev: dict[str, Any]) -> None:
+            events.append(ev)
+            if "pause" in ev:
+                pauses.resolve(ev["pause"]["id"], "continue", "改用方案 B，暂不修改文件")
+
+        res = await runtime.run_chat_react(
+            {
+                "scope": "",
+                "executionMode": "yolo",
+                "agent": True,
+                "pausePolicy": {"mode": "key_decisions", "milestoneSteps": 4},
+                "messages": [{"role": "user", "content": "Edit demo.py"}],
+            },
+            session_id="sess_fb_1",
+            session_key="",
+            emit=_emit,
+        )
+        assert any("pause" in e and e["pause"]["kind"] == "decision_point" for e in events)
+        assert len(seen_prompts) >= 2 and "改用方案 B" in seen_prompts[1]
+        assert target.read_text(encoding="utf-8") == "val = 1\n"
+        assert "Applied feedback B" in res["text"]
+
+        events2: list[dict[str, Any]] = []
+
+        async def _emit2(ev: dict[str, Any]) -> None:
+            events2.append(ev)
+            if "pause" in ev:
+                pauses.resolve(ev["pause"]["id"], "abort_save", "先保存到这里")
+
+        res2 = await runtime.run_chat_react(
+            {
+                "scope": "",
+                "executionMode": "yolo",
+                "agent": True,
+                "pausePolicy": {"mode": "key_decisions", "milestoneSteps": 4},
+                "messages": [{"role": "user", "content": "Edit demo.py again"}],
+            },
+            session_id="sess_fb_2",
+            session_key="",
+            emit=_emit2,
+        )
+        assert res2["controlAction"] == "abort_save"
+        assert "Partial work" in res2["text"]
+
+    asyncio.run(_run_scenarios())
+    store.close()
+
+    # Verify HTTP pause & rollback/redo endpoints.
+    app = create_app(
+        data_dir=tmp_path / "api_data",
+        project_root=proj_root,
+        mode="server",
+        token="tok",
+        no_auth=True,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/agent/command",
+            json={"action": "agent_config", "configOp": {"op": "update", "config": {"workdirs": [str(workdir)]}}},
+        )
+        app.state.pauses.register_run("s_http")
+        r_pause = client.post("/api/agent/pause", json={"sessionId": "s_http", "reason": "manual"})
+        assert r_pause.status_code == 200 and r_pause.json()["active"] is True
+        assert app.state.pauses.has_pause_request("s_http") is True
+        r_404 = client.post("/api/agent/pause/resume", json={"id": "pau_missing", "decision": "continue"})
+        assert r_404.status_code == 404
+
+        snap = app.state.rollbacks.record("s_http", str(target), True, "val = 1\n", "val = 99\n", "fs_edit")
+        target.write_text("val = 99\n", encoding="utf-8")
+        rb = client.post("/api/agent/command", json={"action": "rollback_file", "fileOp": {"snapshotId": snap}})
+        assert rb.status_code == 200 and target.read_text(encoding="utf-8") == "val = 1\n"
+        rd = client.post("/api/agent/command", json={"action": "redo_file", "fileOp": {"snapshotId": snap}})
+        assert rd.status_code == 200 and target.read_text(encoding="utf-8") == "val = 99\n"
+
+
+def test_workspace_preview_route_auth_binary_and_open_file(tmp_path: Path) -> None:
+    from docx import Document
+
+    workdir = tmp_path / "ws"
+    sub = workdir / "sub"
+    sub.mkdir(parents=True)
+    html_file = sub / "index.html"
+    html_file.write_text("<!doctype html><html><script src='./app.js'></script><body>Hello</body></html>", encoding="utf-8")
+    (sub / "app.js").write_text("console.log('ok');", encoding="utf-8")
+    png_file = workdir / "pic.png"
+    png_file.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+    exe_file = workdir / "bad.ps1"
+    exe_file.write_text("Write-Host hi", encoding="utf-8")
+    docx_file = workdir / "report.docx"
+    doc = Document()
+    doc.add_heading("Stability Summary", level=1)
+    doc.add_paragraph("All margins passed.")
+    tbl = doc.add_table(rows=2, cols=2)
+    tbl.cell(0, 0).text = "Metric"
+    tbl.cell(0, 1).text = "Value"
+    tbl.cell(1, 0).text = "PM"
+    tbl.cell(1, 1).text = "52 deg"
+    doc.save(str(docx_file))
+
+    outside = tmp_path / "secret.txt"
+    outside.write_text("nope", encoding="utf-8")
+
+    token = "secret_preview_token_123456"
+    app = create_app(
+        data_dir=tmp_path / "prev_data",
+        project_root=ROOT,
+        mode="server",
+        token=token,
+        no_auth=False,
+    )
+    app.state.config_mgr.update_agent_config({"workdirs": [str(workdir)]})
+    auth_hdr = {"Authorization": f"Bearer {token}"}
+
+    with TestClient(app) as client:
+        # Unauthenticated preview access must return 401.
+        assert client.get("/api/workspace/view/0/sub/index.html").status_code == 401
+
+        # Token query param returns 200 inline HTML and sets scoped HttpOnly cookie.
+        r_html = client.get(f"/api/workspace/view/0/sub/index.html?token={token}")
+        assert r_html.status_code == 200
+        assert "text/html" in r_html.headers.get("content-type", "")
+        assert "inline" in r_html.headers.get("content-disposition", "")
+        assert "oc_view_token" in r_html.cookies
+
+        # Sibling asset loads via scoped cookie, while /api/state rejects cookie-only auth.
+        r_js = client.get("/api/workspace/view/0/sub/app.js")
+        assert r_js.status_code == 200
+        assert "javascript" in r_js.headers.get("content-type", "")
+        assert client.get("/api/state").status_code == 401
+
+        # Traversal and out-of-range workdir index must be blocked.
+        assert client.get(f"/api/workspace/view/0/../secret.txt?token={token}").status_code in (403, 404)
+        assert client.get(f"/api/workspace/view/9/sub/index.html?token={token}").status_code == 403
+
+        # workspace_file returns binary metadata without decoding PNG bytes.
+        r_png = client.post(
+            "/api/agent/command",
+            headers=auth_hdr,
+            json={"action": "workspace_file", "fileOp": {"path": str(png_file)}},
+        )
+        assert r_png.status_code == 200
+        png_data = r_png.json()
+        assert png_data["isBinary"] is True
+        assert png_data["previewKind"] == "image"
+        assert png_data["previewUrl"] == "/api/workspace/view/0/pic.png"
+        assert png_data["content"] == ""
+
+        # workspace_file converts .docx into structured Markdown with tables.
+        r_doc = client.post(
+            "/api/agent/command",
+            headers=auth_hdr,
+            json={"action": "workspace_file", "fileOp": {"path": str(docx_file)}},
+        )
+        assert r_doc.status_code == 200
+        doc_data = r_doc.json()
+        assert doc_data["previewKind"] == "docx"
+        assert "# Stability Summary" in doc_data["content"]
+        assert "| Metric | Value |" in doc_data["content"]
+        assert "| PM | 52 deg |" in doc_data["content"]
+
+        # open_file blocks executable scripts and reports missing files.
+        r_blk = client.post(
+            "/api/agent/command",
+            headers=auth_hdr,
+            json={"action": "open_file", "fileOp": {"path": str(exe_file)}},
+        )
+        assert r_blk.status_code == 403
+        r_miss = client.post(
+            "/api/agent/command",
+            headers=auth_hdr,
+            json={"action": "open_file", "fileOp": {"path": str(workdir / "missing.html")}},
+        )
+        assert r_miss.status_code == 404
+
+
+def test_multimodal_messages_and_provider_formatting() -> None:
+    from backend.agent import _build_initial_lc_messages, _prepare_model_messages
+
+    img1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    img2 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+
+    lc_msgs = _build_initial_lc_messages(
+        "sys",
+        [
+            {"role": "user", "content": "", "images": [img1]},
+            {"role": "assistant", "content": "Saw first image."},
+            {"role": "user", "content": "Compare now", "images": [img2]},
+        ],
+        files=[{"name": "extra.png", "kind": "image", "dataUrl": img1}],
+        volatile_context="time=2026-12-24",
+        images=[img2],
+    )
+    # Historical and latest HumanMessage both retain _image_data_urls despite volatile_context.
+    human_msgs = [m for m in lc_msgs if m.type == "human"]
+    assert len(human_msgs) == 2
+    assert human_msgs[0].additional_kwargs["_image_data_urls"] == [img1]
+    assert human_msgs[1].additional_kwargs["_image_data_urls"] == [img2, img1]
+    assert "<turn_context>" in str(human_msgs[1].content)
+    assert "[附件: extra.png]" not in str(human_msgs[1].content)
+
+    # OpenAI-compatible wire blocks include default text prompt for empty image-only turn.
+    oai_msgs = _prepare_model_messages(lc_msgs, "openai_compat", keep_images=4)
+    oai_humans = [m for m in oai_msgs if m.type == "human"]
+    assert oai_humans[0].content[0] == {"type": "text", "text": "请查看附带的图片。"}
+    assert oai_humans[0].content[1] == {"type": "image_url", "image_url": {"url": img1}}
+    assert oai_humans[1].content[1] == {"type": "image_url", "image_url": {"url": img2}}
+
+    # Anthropic wire blocks emit base64 image source payloads.
+    anth_msgs = _prepare_model_messages(lc_msgs, "anthropic", keep_images=4)
+    anth_humans = [m for m in anth_msgs if m.type == "human"]
+    assert anth_humans[0].content[1]["type"] == "image"
+    assert anth_humans[0].content[1]["source"]["media_type"] == "image/png"
+
+    # keep_images=1 keeps only the newest image-bearing HumanMessage.
+    trimmed = _prepare_model_messages(lc_msgs, "openai_compat", keep_images=1)
+    trimmed_humans = [m for m in trimmed if m.type == "human"]
+    assert isinstance(trimmed_humans[0].content, str)
+    assert isinstance(trimmed_humans[1].content, list)
+
+    # strip_images=True downgrades gracefully with clear fallback note.
+    stripped = _prepare_model_messages(lc_msgs, "openai_compat", keep_images=4, strip_images=True)
+    stripped_humans = [m for m in stripped if m.type == "human"]
+    assert isinstance(stripped_humans[0].content, str)
+    assert "当前模型不支持图像输入" in stripped_humans[1].content
+
+
+def test_chat_endpoint_forwards_multimodal_images_and_falls_back(tmp_path: Path) -> None:
+    img1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    app = create_app(data_dir=tmp_path / "mm_data", project_root=ROOT, mode="server", no_auth=True)
+    app.state.config_mgr.upsert_provider(
+        {"id": "custom", "name": "MockVision", "kind": "openai_compat", "baseUrl": "https://mock/v1", "apiKey": "k", "defaultModel": "vision-m1"},
+        activate=True,
+    )
+
+    seen_payloads: list[dict[str, Any]] = []
+
+    def mock_vision_ok(request: httpx.Request) -> httpx.Response:
+        seen_payloads.append(json.loads(request.content.decode("utf-8")))
+        sse = (
+            'data: {"choices":[{"delta":{"content":"Image received ok"}}]}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1010,"completion_tokens":8}}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    app.state.runtime.llm = LLMClient(transport=httpx.MockTransport(mock_vision_ok))
+
+    with TestClient(app) as client:
+        with client.stream(
+            "POST",
+            "/api/chat",
+            json={
+                "scope": "",
+                "messages": [{"role": "user", "content": "Describe this", "images": [img1]}],
+                "images": [img1],
+                "agent": False,
+            },
+        ) as resp:
+            assert resp.status_code == 200
+            evts = [json.loads(line) for line in resp.iter_lines() if line.strip()]
+            assert any(e.get("text") == "Image received ok" for e in evts)
+
+        assert len(seen_payloads) == 1
+        user_msg = [m for m in seen_payloads[0]["messages"] if m["role"] == "user"][-1]
+        assert isinstance(user_msg["content"], list)
+        img_blocks = [b for b in user_msg["content"] if b.get("type") == "image_url"]
+        assert len(img_blocks) == 1
+        assert img_blocks[0]["image_url"]["url"] == img1
+
+        # Second scenario: provider rejects image_url with HTTP 400 and runtime retries text-only.
+        fallback_calls: list[dict[str, Any]] = []
+
+        def mock_vision_unsupported(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode("utf-8"))
+            fallback_calls.append(body)
+            if len(fallback_calls) == 1:
+                return httpx.Response(
+                    400,
+                    json={"error": {"message": "This model does not support image input."}},
+                )
+            sse = (
+                'data: {"choices":[{"delta":{"content":"Text fallback ok"}}]}\n\n'
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":6}}\n\n'
+                "data: [DONE]\n\n"
+            )
+            return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+        app.state.runtime.llm = LLMClient(transport=httpx.MockTransport(mock_vision_unsupported))
+        with client.stream(
+            "POST",
+            "/api/chat",
+            json={
+                "scope": "",
+                "messages": [{"role": "user", "content": "Fallback test", "images": [img1]}],
+                "agent": False,
+            },
+        ) as resp2:
+            assert resp2.status_code == 200
+            evts2 = [json.loads(line) for line in resp2.iter_lines() if line.strip()]
+            assert any("Text fallback ok" in str(e.get("text") or "") for e in evts2)
+            assert any("不支持图像输入" in str(e.get("thinking") or "") for e in evts2)
+
+        assert len(fallback_calls) == 2
+        retry_user = [m for m in fallback_calls[1]["messages"] if m["role"] == "user"][-1]
+        assert isinstance(retry_user["content"], str)
+        assert "当前模型不支持图像输入" in retry_user["content"]
+
+    app.state.store.close()
+
+
+def test_system_update_check_release_commit_fallback_and_errors(tmp_path: Path) -> None:
+    app = create_app(data_dir=tmp_path / "upd_data", project_root=ROOT, mode="server", no_auth=True)
+
+    with TestClient(app) as client:
+        # 1. Newer GitHub release available.
+        def mock_newer_release(req: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "tag_name": "v2.4.0",
+                    "name": "OmniCore v2.4.0",
+                    "body": "Added multimodal vision and editorial studio UI.",
+                    "published_at": "2026-12-25T08:00:00Z",
+                    "html_url": "https://github.com/huowangque/jingyu-agent/releases/tag/v2.4.0",
+                },
+            )
+
+        app.state.update_http_transport = httpx.MockTransport(mock_newer_release)
+        r1 = client.get("/api/system/update-check")
+        assert r1.status_code == 200
+        d1 = r1.json()
+        assert d1["ok"] is True
+        assert d1["status"] == "update_available"
+        assert d1["hasUpdate"] is True
+        assert d1["latestVersion"] == "2.4.0"
+
+        # 2. Release matches current version -> up_to_date.
+        def mock_same_release(req: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "tag_name": "v2.0.0",
+                    "name": "OmniCore v2.0.0",
+                    "html_url": "https://github.com/huowangque/jingyu-agent/releases/tag/v2.0.0",
+                },
+            )
+
+        app.state.update_http_transport = httpx.MockTransport(mock_same_release)
+        d2 = client.get("/api/system/update-check").json()
+        assert d2["ok"] is True
+        assert d2["status"] == "up_to_date"
+        assert d2["hasUpdate"] is False
+
+        # 3. 404 on releases -> falls back cleanly to latest branch commit.
+        def mock_commit_fallback(req: httpx.Request) -> httpx.Response:
+            if "/releases/latest" in str(req.url):
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(
+                200,
+                json={
+                    "sha": "9999999abcdef0123456789abcdef0123456789a",
+                    "html_url": "https://github.com/huowangque/jingyu-agent/commit/9999999",
+                    "commit": {
+                        "message": "feat: brand menu zoom and update checker\n\ndetails",
+                        "committer": {"date": "2026-12-25T08:30:00Z"},
+                    },
+                },
+            )
+
+        app.state.update_http_transport = httpx.MockTransport(mock_commit_fallback)
+        d3 = client.get("/api/system/update-check").json()
+        assert d3["ok"] is True
+        assert d3["source"] == "commit"
+        assert d3["status"] == "update_available"
+        assert d3["hasUpdate"] is True
+        assert d3["remoteCommit"] == "9999999"
+
+        # 4. Network error returns graceful structured response.
+        def mock_net_err(req: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("offline")
+
+        app.state.update_http_transport = httpx.MockTransport(mock_net_err)
+        d4 = client.get("/api/system/update-check").json()
+        assert d4["ok"] is False
+        assert d4["status"] == "error"
+        assert "无法连接更新源" in d4["error"]
+
+    app.state.store.close()
+
+
+def test_skill_manager_full_lifecycle_install_toggle_edit_uninstall(tmp_path: Path) -> None:
+    import base64
+    import io
+    import zipfile
+
+    app = create_app(data_dir=tmp_path / "sk_data", project_root=tmp_path / "sk_proj", mode="server", no_auth=True)
+
+    with TestClient(app) as client:
+        # 1. List returns default seeded skills + curated templates.
+        r0 = client.post("/api/agent/command", json={"action": "skills", "skillOp": {"op": "list"}})
+        assert r0.status_code == 200
+        d0 = r0.json()
+        assert len(d0["skills"]) >= 2
+        assert len(d0["templates"]) >= 5
+
+        # 2. Install from built-in template.
+        r_tpl = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "install", "mode": "template", "templateId": "code-review"}},
+        )
+        assert r_tpl.status_code == 200
+        assert r_tpl.json()["skill"]["id"] == "code-review"
+
+        # 3. Install from raw SKILL.md markdown.
+        raw_md = "---\nname: PID Audit\ndescription: Check gain margins.\nenabled: true\n---\n# Steps\n1. Check phase margin.\n"
+        r_raw = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "install", "mode": "raw", "id": "pid-audit", "raw": raw_md}},
+        )
+        assert r_raw.status_code == 200
+        assert r_raw.json()["skill"]["name"] == "PID Audit"
+
+        # 4. Install from uploaded zip archive containing SKILL.md.
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("zip-pkg/SKILL.md", "---\nname: Zip Skill\ndescription: Packaged skill\n---\n# Zip Body\n")
+        z_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        r_zip = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "install", "mode": "zip", "zipBase64": z_b64, "filename": "zip-pkg.zip"}},
+        )
+        assert r_zip.status_code == 200
+        assert r_zip.json()["skill"]["id"] == "zip-pkg"
+
+        # 5. Install from GitHub blob URL via injectable HTTP transport.
+        seen_urls: list[str] = []
+
+        def mock_skill_url(req: httpx.Request) -> httpx.Response:
+            seen_urls.append(str(req.url))
+            return httpx.Response(200, text="---\nname: Remote Flow\ndescription: From GitHub\n---\n# Remote\n")
+
+        app.state.skill_http_transport = httpx.MockTransport(mock_skill_url)
+        r_url = client.post(
+            "/api/agent/command",
+            json={
+                "action": "skills",
+                "skillOp": {
+                    "op": "install",
+                    "mode": "url",
+                    "url": "https://github.com/acme/demo/blob/main/skills/remote-flow/SKILL.md",
+                },
+            },
+        )
+        assert r_url.status_code == 200
+        assert r_url.json()["skill"]["id"] == "remote-flow"
+        assert "raw.githubusercontent.com/acme/demo/main/skills/remote-flow/SKILL.md" in seen_urls[0]
+
+        # 6. Toggle off -> removed from prompt_index; toggle on -> restored.
+        r_off = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "toggle", "id": "pid-audit", "enabled": False}},
+        )
+        assert r_off.status_code == 200
+        assert r_off.json()["skill"]["enabled"] is False
+        assert "pid-audit" not in app.state.skills.prompt_index()
+
+        r_on = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "toggle", "id": "pid-audit", "enabled": True}},
+        )
+        assert r_on.status_code == 200
+        assert "pid-audit" in app.state.skills.prompt_index()
+
+        # 7. Uninstall removes default skill permanently (does not resurrect on restart).
+        r_del = client.post(
+            "/api/agent/command",
+            json={"action": "skills", "skillOp": {"op": "delete", "id": "humanizer"}},
+        )
+        assert r_del.status_code == 200
+        assert not any(s["id"] == "humanizer" for s in r_del.json()["skills"])
+
+    reloaded = SkillManager(tmp_path / "sk_data", tmp_path / "sk_proj")
+    assert reloaded.get_skill("humanizer") is None
+    app.state.store.close()

@@ -21,8 +21,14 @@ export const agentTraceSchema = z.object({
   ok: z.boolean().optional(),
   output: z.string().optional(),
   durationMs: z.number().optional(),
+  step: z.number().int().min(1).optional(),
 })
 export type AgentTrace = z.infer<typeof agentTraceSchema>
+export const thinkingStepSchema = z.object({
+  step: z.number().int().min(1),
+  text: z.string(),
+})
+export type ThinkingStep = z.infer<typeof thinkingStepSchema>
 export type ApprovalRequest = {
   id: string
   sessionId: string
@@ -34,11 +40,29 @@ export type ApprovalRequest = {
   diff?: string
   allowSession: boolean
 }
+export type PauseDecision = 'continue' | 'abort_save' | 'restart' | 'abandon'
+export type PauseRequest = {
+  id: string
+  sessionId: string
+  kind: 'user' | 'decision_point' | 'milestone' | 'step'
+  step: number
+  title: string
+  summary: string
+  reason: string
+  completedTools: number
+  partialChars: number
+  plannedTools?: string[]
+}
 export const memoryTypes = ['个人偏好', '关于我', '灵感', '灵魂', '其他'] as const
 export const attachmentSchema = z.object({
   name: z.string().max(300),
   content: z.string().max(120000),
   clipped: z.boolean().optional(),
+  kind: z.enum(['text', 'image']).optional(),
+  mimeType: z.string().max(100).optional(),
+  dataUrl: z.string().max(600000).optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
 })
 export const suggestionSchema = z.object({
   kind: z.enum(['task', 'memory']),
@@ -83,12 +107,15 @@ export const messageSchema = z.object({
   opening: z.boolean().optional(),
   model: z.string().optional(),
   thinking: z.string().optional(),
+  thinkingSteps: z.array(thinkingStepSchema).optional(),
   traces: z.array(agentTraceSchema).optional(),
   files: z.array(attachmentSchema).optional(),
   suggestions: z.array(suggestionSchema).optional(),
   setup: z.boolean().optional(),
   error: z.string().optional(),
   stopped: z.boolean().optional(),
+  pausedSaved: z.boolean().optional(),
+  pauseReason: z.string().optional(),
   link: z.enum(['tasks', 'memories', 'settings', 'connect']).optional(),
 })
 export const effortLevels = ['none', 'low', 'high', 'max'] as const
@@ -121,18 +148,51 @@ export const threadSchema = z.object({
   origin: z.enum(['user', 'assistant']).default('user'),
   createdBy: z.string().max(64).optional(),
   reason: z.string().max(300).optional(),
+  groupId: z.string().max(64).optional(),
+  roundId: z.string().max(64).optional(),
+  taskId: z.string().max(64).optional(),
   created: z.number(),
   updated: z.number(),
 })
+export const groupWorkflows = ['discuss', 'plan_tasks', 'auto_execute'] as const
+export type GroupWorkflow = (typeof groupWorkflows)[number]
 export const groupSchema = z.object({
   name: z.string().trim().min(1).max(30),
   members: z.array(z.string()).min(2).max(8),
   guide: z.string().max(800),
-  depth: z.number().int().min(1).max(3),
+  depth: z.number().int().min(0).max(99),
   archived: z.boolean().optional(),
   kind: z.enum(['project', 'collective']).optional(),
   projectId: z.string().max(64).optional(),
+  workflow: z.enum(groupWorkflows).optional(),
 })
+export const roundTaskSchema = z.object({
+  id: z.string(),
+  member: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  status: z.enum(['planned', 'queued', 'running', 'waiting', 'done', 'failed', 'stopped']),
+  progress: z.string().optional(),
+  result: z.string().optional(),
+  error: z.string().optional(),
+  tracesCount: z.number().optional(),
+  threadId: z.string().optional(),
+  turnId: z.string().optional(),
+  questionId: z.string().optional(),
+  started: z.number().optional(),
+  finished: z.number().optional(),
+  pendingApproval: z
+    .object({
+      id: z.string(),
+      tool: z.string(),
+      risk: z.string(),
+      title: z.string(),
+      summary: z.string().optional(),
+      allowSession: z.boolean().optional(),
+    })
+    .optional(),
+})
+export type RoundTask = z.infer<typeof roundTaskSchema>
 export const roundSchema = z.object({
   topic: z.string(),
   started: z.number(),
@@ -143,7 +203,8 @@ export const roundSchema = z.object({
   posts: z.array(
     z.object({
       member: z.string(),
-      phase: z.enum(['opinion', 'response', 'summary']),
+      phase: z.enum(['opinion', 'response', 'summary', 'report']),
+      taskId: z.string().optional(),
       text: z.string(),
       at: z.number(),
     }),
@@ -153,6 +214,9 @@ export const roundSchema = z.object({
   limit: z.number(),
   cite: z.string().optional(),
   error: z.string().optional(),
+  workflow: z.enum(groupWorkflows).optional(),
+  taskStage: z.enum(['idle', 'planning', 'planned', 'executing', 'reporting', 'done']).optional(),
+  tasks: z.array(roundTaskSchema).optional(),
 })
 export const profileSchema = z.object({
   name: z.string().trim().min(1).max(30).default('Omni'),
@@ -281,7 +345,7 @@ export type Stored = Omit<Row, 'data'> & { data: Shapes[Kind] | null }
 export type Route =
   'group' | 'space' | 'apps' | 'browser' | 'agent' | 'job' | 'chat' | 'tasks' | 'favorites'
 export type SettingsTab =
-  'company' | 'agent' | 'connections' | 'usage' | 'library' | 'model' | 'soul' | 'personal' | 'ssh' | 'voice' | 'data'
+  'company' | 'agent' | 'skills' | 'connections' | 'usage' | 'library' | 'model' | 'soul' | 'personal' | 'ssh' | 'voice' | 'data'
 export type Modal =
   | {
       type: 'company'
@@ -315,6 +379,7 @@ export type Modal =
   | { type: 'guide' }
   | { type: 'confirm'; title: string; body: string; ok: string; run: () => void; onCancel?: () => void; danger?: boolean }
   | { type: 'text'; back?: SettingsTab; title: string; body: string }
+  | { type: 'image'; title: string; src: string; width?: number; height?: number }
   | null
 
 export type ProviderContextMeta = {
@@ -337,6 +402,16 @@ export interface Status {
   activeContextLimit?: number
   activeContextSource?: 'override' | 'api' | 'catalog'
   providerContexts?: Record<string, ProviderContextMeta>
+  activeTaskThreads?: {
+    threadId: string
+    scope: string
+    groupId: string
+    roundId: string
+    taskId: string
+    taskTitle: string
+    groupName: string
+    status: string
+  }[]
   sync: { address?: string; last?: number; error?: string; busy: boolean }
 }
 export type Toast = (message: string, undo?: () => void, label?: string) => void

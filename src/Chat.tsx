@@ -8,7 +8,11 @@ import {
   Trash2,
   Globe,
   Sun,
+  FileCode2,
   FileText,
+  Image as ImageIcon,
+  ImagePlus,
+  Maximize2,
   RefreshCw,
   Star,
   Copy,
@@ -35,15 +39,19 @@ import {
   MessageSquarePlus,
   Settings2,
   Sparkles,
-  Bot,
-  ListChecks,
-  Zap,
   MessageSquare,
-  Check,
   Code2,
+  UsersRound,
+  ArrowLeft,
+  Pause,
+  Play,
+  RotateCcw,
+  Save,
+  ShieldAlert,
 } from 'lucide-react'
 import { useApp } from './controller'
-import type { ExecMode } from './types'
+import type { PauseDecision, PauseRequest } from './types'
+import { extractFileSnapshots, type AutoPauseMode } from './pauseControl'
 import { skillOp, sshOp } from './api'
 import {
   applyPickerInsertion,
@@ -53,7 +61,24 @@ import {
   type PickerItem,
 } from './composerPicker'
 import { formatTokens } from './contextUsage'
-import { ComposerModelControls } from './ChatControls'
+import { buildReactTimeline } from './thinkingTimeline'
+import {
+  formatApprovalCommand,
+  formatTraceArgs,
+  formatTraceOutput,
+  isUnifiedDiffText,
+  summarizeTraceHeader,
+} from './traceFormat'
+import {
+  classifyPreviewKind,
+  extractConversationArtifacts,
+  isRichPreviewKind,
+  sortDeliverableFiles,
+} from './artifacts'
+import { ArtifactsPanel, DiffCodeView } from './ArtifactsPanel'
+import { formatDurationMs, resolveTraceArtifactId } from './thinkingGraph'
+import { ThinkingProcessView } from './ThinkingCanvas'
+import { ComposerModelControls, ComposerRunConfigMenu } from './ChatControls'
 import { Icon, Markdown, Spinner, Whale, SafeLink } from './ui'
 import { dateKey, readableTime, when, clock, overdue } from './time'
 import {
@@ -66,7 +91,7 @@ import {
   type Memory,
   type Suggestion,
 } from './types'
-import { supported } from './files'
+import { imageAccept, isImageAttachment, supported } from './files'
 
 function ContextRing() {
   const c = useApp()
@@ -204,10 +229,16 @@ function ContextRing() {
 function InputBox() {
   const c = useApp()
   const { files, area, draft, setDraft, picker, reading, menu, setMenu } = c
+  const imagePicker = useRef<HTMLInputElement>(null)
   const composing = useRef(false)
   const lastIME = useRef(0)
   const active = !!c.draftReply
-  const canSend = draft.trim() || files.length
+  const bgTaskRunning = !!(
+    c.bgThreadLive &&
+    c.bgThreadLive.scope === c.w.scope &&
+    c.bgThreadLive.threadId === c.w.threadId
+  )
+  const canSend = !bgTaskRunning && (draft.trim() || files.length)
   const [cursorPos, setCursorPos] = useState(0)
   const [dismissedTrigger, setDismissedTrigger] = useState<string>('')
   const [pickerIndex, setPickerIndex] = useState(0)
@@ -229,7 +260,7 @@ function InputBox() {
     return () => {
       alive = false
     }
-  }, [modalOpen])
+  }, [modalOpen, c.route])
 
   const triggerMatch = useMemo(() => findComposerTrigger(draft, cursorPos), [draft, cursorPos])
   const triggerSig = triggerMatch ? `${triggerMatch.start}:${triggerMatch.trigger}:${triggerMatch.query}` : ''
@@ -344,8 +375,63 @@ function InputBox() {
     e.preventDefault()
     submit()
   }
+  const policyCycleOrder: AutoPauseMode[] = ['key_decisions', 'every_step', 'manual']
+  const policyLabels: Record<AutoPauseMode, string> = {
+    key_decisions: '关键点暂停',
+    every_step: '每步暂停',
+    manual: '仅手动暂停',
+  }
+  const cyclePolicy = () => {
+    const idx = policyCycleOrder.indexOf(c.pausePolicy.mode)
+    const next = policyCycleOrder[(idx + 1) % policyCycleOrder.length]
+    c.updatePausePolicy({ mode: next })
+    c.toast('暂停策略已切为：' + policyLabels[next])
+  }
   return (
     <div className="compose-area">
+      {active && (
+        <div
+          className={'exec-control-bar' + (c.pendingPause ? ' paused' : c.pauseRequested ? ' requesting' : '')}
+          role="region"
+          aria-label="任务执行控制栏"
+        >
+          <div className="exec-control-status">
+            {c.pendingPause ? <ShieldAlert size={14} /> : <Spinner />}
+            <strong>
+              {c.pendingPause
+                ? '已暂停 · 等待反馈'
+                : c.pauseRequested
+                  ? '正在安全点暂停…'
+                  : c.replyStep || '正在执行任务'}
+            </strong>
+          </div>
+          <div className="exec-control-actions">
+            <button
+              type="button"
+              className="exec-policy-pill"
+              title="点击切换自动暂停策略"
+              onClick={cyclePolicy}
+            >
+              {policyLabels[c.pausePolicy.mode]}
+            </button>
+            {!c.pendingPause && (
+              <button
+                type="button"
+                className="exec-pause-btn"
+                disabled={c.pauseRequested}
+                onClick={() => void c.pauseRun()}
+              >
+                <Pause size={13} />
+                <span>{c.pauseRequested ? '暂停中' : '暂停'}</span>
+              </button>
+            )}
+            <button type="button" className="exec-save-btn" onClick={c.abortAndSave}>
+              <Save size={13} />
+              <span>中止并保存</span>
+            </button>
+          </div>
+        </div>
+      )}
       {pickerOpen && triggerMatch && (
         <div className="composer-picker" role="listbox" aria-label="选择插件、技能、MCP 或快捷指令">
           <div className="composer-picker-head">
@@ -385,24 +471,53 @@ function InputBox() {
         <CitationBar />
         {(files.length > 0 || reading) && (
           <div className="file-list">
-            {files.map((f, i) => (
-              <div key={i} className="file-tag">
-                <button onClick={() => c.setModal({ type: 'text', title: f.name, body: f.content })}>
-                  <FileText />
-                  <span>{f.name}</span>
-                </button>
-                <Icon
-                  label={'移除 ' + f.name}
-                  onClick={() => c.setFiles(files.filter((_, i2) => i !== i2))}
-                >
-                  <X size={14} />
-                </Icon>
-              </div>
-            ))}
+            {files.map((f, i) =>
+              isImageAttachment(f) && f.dataUrl ? (
+                <div key={i} className="file-thumb-tag">
+                  <button
+                    type="button"
+                    className="file-thumb-btn"
+                    title={f.name}
+                    onClick={() =>
+                      c.setModal({
+                        type: 'image',
+                        title: f.name,
+                        src: f.dataUrl!,
+                        width: f.width,
+                        height: f.height,
+                      })
+                    }
+                  >
+                    <img src={f.dataUrl} alt={f.name} />
+                  </button>
+                  <button
+                    type="button"
+                    className="file-thumb-remove"
+                    aria-label={'移除 ' + f.name}
+                    onClick={() => c.setFiles(files.filter((_, i2) => i !== i2))}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <div key={i} className="file-tag">
+                  <button onClick={() => c.setModal({ type: 'text', title: f.name, body: f.content })}>
+                    <FileText />
+                    <span>{f.name}</span>
+                  </button>
+                  <Icon
+                    label={'移除 ' + f.name}
+                    onClick={() => c.setFiles(files.filter((_, i2) => i !== i2))}
+                  >
+                    <X size={14} />
+                  </Icon>
+                </div>
+              ),
+            )}
             {reading && (
               <span className="reading">
                 <Spinner />
-                正在提取文字
+                正在处理附件
               </span>
             )}
           </div>
@@ -442,14 +557,17 @@ function InputBox() {
           ref={area}
           rows={1}
           aria-label="消息"
+          disabled={bgTaskRunning}
           placeholder={
-            c.dragging
-              ? '松开以添加文件'
-              : active
-                ? c.prefs.sendMode === 'steer'
-                  ? '输入引导消息，按 Enter 立即转向…'
-                  : '输入下一条消息，按 Enter 加入排队…'
-                : '发消息给' + c.profile.name + '…'
+            bgTaskRunning
+              ? '该成员正在执行群聊分工任务，完成后可继续追问…'
+              : c.dragging
+                ? '松开以添加图片或文件'
+                : active
+                  ? c.prefs.sendMode === 'steer'
+                    ? '输入引导消息，按 Enter 立即转向…'
+                    : '输入下一条消息，按 Enter 加入排队…'
+                  : '发消息给' + c.profile.name + '…'
           }
           value={draft}
           onChange={(e) => {
@@ -473,9 +591,31 @@ function InputBox() {
             lastIME.current = performance.now()
           }}
           onPaste={(e) => {
-            if (e.clipboardData.files.length) {
+            const pasted: File[] = []
+            const now = new Date()
+            const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()]
+              .map((n) => String(n).padStart(2, '0'))
+              .join('')
+            let idx = 0
+            for (const item of Array.from(e.clipboardData.items ?? [])) {
+              if (item.kind !== 'file') continue
+              const raw = item.getAsFile()
+              if (!raw) continue
+              if (raw.type.startsWith('image/') && (!raw.name || /^image\.(png|jpe?g|webp|gif|bmp)$/i.test(raw.name))) {
+                const ext = raw.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'
+                idx += 1
+                const name = idx === 1 ? `screenshot-${stamp}.${ext}` : `screenshot-${stamp}-${idx}.${ext}`
+                pasted.push(new File([raw], name, { type: raw.type }))
+              } else {
+                pasted.push(raw)
+              }
+            }
+            if (!pasted.length && e.clipboardData.files.length) {
+              pasted.push(...Array.from(e.clipboardData.files))
+            }
+            if (pasted.length) {
               e.preventDefault()
-              void c.addFiles(e.clipboardData.files)
+              void c.addFiles(pasted)
             }
           }}
         />
@@ -512,7 +652,7 @@ function InputBox() {
                   >
                     <Paperclip />
                     <span>
-                      上传文件<small>PDF、Word、表格等</small>
+                      上传图片 / 文件<small>图片、PDF、Word、表格等</small>
                     </span>
                   </button>
                   <button
@@ -616,85 +756,27 @@ function InputBox() {
                 </div>
               )}
             </div>
-            {(() => {
-              const curMode: ExecMode = c.profile.execMode ?? (c.profile.agent ? 'auto' : 'ask')
-              const modeOptions: { id: ExecMode; label: string; desc: string; Icon: typeof Bot }[] = [
-                { id: 'auto', label: '自主执行', desc: '默认 ReAct，中/高风险先确认', Icon: Bot },
-                { id: 'plan', label: '先规划', desc: '只读检索与代码图谱，禁止写入', Icon: ListChecks },
-                { id: 'yolo', label: '全自动', desc: '免审批直接执行，请谨慎使用', Icon: Zap },
-                { id: 'ask', label: '仅问答', desc: '关闭工具调用，直接回答问题', Icon: MessageSquare },
-              ]
-              const activeOpt = modeOptions.find((m) => m.id === curMode) ?? modeOptions[0]
-              const ModeIcon = activeOpt.Icon
-              return (
-                <div className="exec-mode-menu" data-menu="">
-                  <button
-                    type="button"
-                    className={'exec-mode-btn mode-' + curMode}
-                    aria-label="任务执行方式"
-                    aria-expanded={menu === 'exec'}
-                    title={'当前执行方式：' + activeOpt.label + '（点击切换）'}
-                    onClick={() => setMenu(menu === 'exec' ? '' : 'exec')}
-                  >
-                    <ModeIcon size={14} />
-                    <span>{activeOpt.label}</span>
-                    <ChevronDown size={12} />
-                  </button>
-                  {menu === 'exec' && (
-                    <div className="popup exec-mode-pop" role="menu" aria-label="选择任务执行方式">
-                      <div className="exec-mode-head">任务执行方式</div>
-                      {modeOptions.map((opt) => {
-                        const OptI = opt.Icon
-                        const selected = opt.id === curMode
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={selected}
-                            className={'exec-mode-option' + (selected ? ' active mode-' + opt.id : '')}
-                            onClick={() => {
-                              setMenu('')
-                              void c.setExecMode(opt.id)
-                            }}
-                          >
-                            <OptI size={15} />
-                            <span className="exec-mode-opt-meta">
-                              <strong>{opt.label}</strong>
-                              <small>{opt.desc}</small>
-                            </span>
-                            {selected && <Check size={14} />}
-                          </button>
-                        )
-                      })}
-                      <div className="popup-rule" />
-                      <div className="exec-mode-send-row">
-                        <span>运行中发送</span>
-                        <div className="exec-mode-seg" role="group" aria-label="运行中发送方式">
-                          <button
-                            type="button"
-                            className={c.prefs.sendMode === 'queue' ? 'active' : ''}
-                            aria-pressed={c.prefs.sendMode === 'queue'}
-                            onClick={() => c.updatePrefs({ sendMode: 'queue' })}
-                          >
-                            排队
-                          </button>
-                          <button
-                            type="button"
-                            className={c.prefs.sendMode === 'steer' ? 'active' : ''}
-                            aria-pressed={c.prefs.sendMode === 'steer'}
-                            onClick={() => c.updatePrefs({ sendMode: 'steer' })}
-                          >
-                            引导
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            })()}
+            <input
+              ref={imagePicker}
+              hidden
+              type="file"
+              multiple
+              accept={imageAccept}
+              onChange={(e) => {
+                const l = Array.from(e.target.files ?? [])
+                e.target.value = ''
+                void c.addFiles(l)
+              }}
+            />
+            <Icon
+              label="上传图片（支持拖拽或 Ctrl+V 粘贴）"
+              className="add-action"
+              onClick={() => imagePicker.current?.click()}
+            >
+              <ImagePlus size={18} />
+            </Icon>
             <ComposerModelControls />
+            <ComposerRunConfigMenu />
           </div>
           <div className="tools-right">
             <ContextRing />
@@ -708,6 +790,19 @@ function InputBox() {
             </Icon>
             {active ? (
               <>
+                {!c.pendingPause && (
+                  <button
+                    type="button"
+                    className="compose-pause-action"
+                    disabled={c.pauseRequested}
+                    aria-label="暂停任务"
+                    title="暂停当前任务并提供反馈"
+                    onClick={() => void c.pauseRun()}
+                  >
+                    <Pause size={13} />
+                    <span>{c.pauseRequested ? '暂停中' : '暂停'}</span>
+                  </button>
+                )}
                 {!!canSend && (
                   <button
                     type="button"
@@ -719,7 +814,7 @@ function InputBox() {
                     {c.prefs.sendMode === 'steer' ? '引导' : '排队'}
                   </button>
                 )}
-                <Icon label="停止生成" className="send" onClick={c.stop}>
+                <Icon label="中止并保存" className="send" onClick={c.abortAndSave}>
                   <Square size={16} fill="currentColor" />
                 </Icon>
               </>
@@ -962,6 +1057,236 @@ function NoticeActions({ notice: n }: { notice: NonNullable<Message['notice']> }
   )
 }
 
+function PauseControlCard({ pause, msg }: { pause: PauseRequest; msg: Message }) {
+  const c = useApp()
+  const [feedback, setFeedback] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const snapshots = useMemo(() => extractFileSnapshots(msg.traces), [msg.traces])
+
+  const decide = async (decision: PauseDecision) => {
+    setSubmitting(true)
+    try {
+      await c.respondPause(decision, feedback)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const kindBadge =
+    pause.kind === 'decision_point'
+      ? '关键决策点自动暂停'
+      : pause.kind === 'milestone'
+        ? '阶段检查点'
+        : pause.kind === 'step'
+          ? '单步检查点'
+          : '已由你暂停'
+
+  const quickChips = ['换更简洁方案', '只分析先别改文件', '先运行测试验证']
+
+  return (
+    <div className="pause-card" role="dialog" aria-label={pause.title}>
+      <div className="pause-card-head">
+        <span className={'pause-badge kind-' + pause.kind}>{kindBadge}</span>
+        <strong>{pause.title}</strong>
+        <small>
+          已完成 {pause.completedTools} 次工具 · {pause.partialChars} 字
+        </small>
+      </div>
+      {pause.summary && <p className="pause-summary">{pause.summary}</p>}
+      {pause.plannedTools && pause.plannedTools.length > 0 && (
+        <div className="pause-planned-list" aria-label="即将执行的操作">
+          <span>待执行：</span>
+          {pause.plannedTools.map((item, idx) => (
+            <code key={idx}>{item}</code>
+          ))}
+        </div>
+      )}
+      {snapshots.length > 0 && (
+        <div className="pause-snapshots">
+          <span className="pause-snap-label">已产生的可撤销文件修改：</span>
+          <div className="pause-snap-list">
+            {snapshots.map((snap) => {
+              const undone = !!c.rolledBackSnapshots[snap.snapshotId]
+              return (
+                <button
+                  key={snap.snapshotId}
+                  type="button"
+                  className={'pause-snap-btn' + (undone ? ' undone' : '')}
+                  onClick={() => void c.toggleSnapshotRollback(snap.snapshotId, snap.name)}
+                >
+                  <Undo2 size={12} />
+                  <span>
+                    {snap.name} · {undone ? '重做修改' : '撤销修改'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <textarea
+        className="pause-feedback-input"
+        rows={2}
+        placeholder="输入你的反馈、调整要求或补充条件（留空则直接继续执行）…"
+        value={feedback}
+        onChange={(e) => setFeedback(e.target.value)}
+      />
+      <div className="pause-quick-chips">
+        {quickChips.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            className="pause-chip"
+            onClick={() => setFeedback((prev) => (prev.trim() ? `${prev.trim()}；${chip}` : chip))}
+          >
+            {chip}
+          </button>
+        ))}
+      </div>
+      <div className="pause-actions">
+        <button
+          type="button"
+          className="primary small"
+          disabled={submitting}
+          onClick={() => void decide('continue')}
+        >
+          <Play size={13} />
+          <span>{feedback.trim() ? '带反馈继续' : '继续执行'}</span>
+        </button>
+        <button
+          type="button"
+          className="soft-blue small"
+          disabled={submitting}
+          onClick={() => void decide('abort_save')}
+        >
+          <Save size={13} />
+          <span>中止并保存</span>
+        </button>
+        <button
+          type="button"
+          className="subtle small"
+          disabled={submitting}
+          onClick={() => void decide('restart')}
+        >
+          <RotateCcw size={13} />
+          <span>重新开始</span>
+        </button>
+        <button
+          type="button"
+          className="bare small pause-abandon-btn"
+          disabled={submitting}
+          onClick={() => void decide('abandon')}
+        >
+          <Trash2 size={13} />
+          <span>放弃</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PartialSaveBar({ msg }: { msg: Message }) {
+  const c = useApp()
+  const [showInput, setShowInput] = useState(false)
+  const [fb, setFb] = useState('')
+  const snapshots = useMemo(() => extractFileSnapshots(msg.traces), [msg.traces])
+
+  return (
+    <div className="partial-save-bar" role="region" aria-label="已保存进度操作">
+      <div className="partial-save-head">
+        <span className="meta">
+          {msg.pausedSaved ? msg.pauseReason || '已中止并保留已完成内容' : '已停止生成'}
+        </span>
+        <div className="partial-save-btns">
+          <button
+            type="button"
+            className="soft-blue small"
+            disabled={!!c.draftReply}
+            onClick={() => {
+              if (showInput && fb.trim()) {
+                c.continueFromSaved(msg, fb)
+                setFb('')
+                setShowInput(false)
+              } else {
+                c.continueFromSaved(msg)
+              }
+            }}
+          >
+            <Play size={12} />
+            <span>继续完成</span>
+          </button>
+          <button
+            type="button"
+            className="subtle small"
+            disabled={!!c.draftReply}
+            onClick={() => setShowInput((v) => !v)}
+          >
+            <span>带反馈继续</span>
+          </button>
+          <button
+            type="button"
+            className="subtle small"
+            disabled={!!c.draftReply}
+            onClick={() => void c.restartExchange(msg)}
+          >
+            <RotateCcw size={12} />
+            <span>重新开始</span>
+          </button>
+        </div>
+      </div>
+      {showInput && (
+        <div className="partial-feedback-row">
+          <input
+            type="text"
+            placeholder="补充调整意见后点击继续…"
+            value={fb}
+            onChange={(e) => setFb(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && fb.trim()) {
+                c.continueFromSaved(msg, fb)
+                setFb('')
+                setShowInput(false)
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="primary small"
+            disabled={!fb.trim() || !!c.draftReply}
+            onClick={() => {
+              c.continueFromSaved(msg, fb)
+              setFb('')
+              setShowInput(false)
+            }}
+          >
+            发送继续
+          </button>
+        </div>
+      )}
+      {snapshots.length > 0 && (
+        <div className="pause-snap-list">
+          {snapshots.map((snap) => {
+            const undone = !!c.rolledBackSnapshots[snap.snapshotId]
+            return (
+              <button
+                key={snap.snapshotId}
+                type="button"
+                className={'pause-snap-btn' + (undone ? ' undone' : '')}
+                onClick={() => void c.toggleSnapshotRollback(snap.snapshotId, snap.name)}
+              >
+                <Undo2 size={12} />
+                <span>
+                  {snap.name} · {undone ? '重做修改' : '撤销修改'}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ApprovalCard({ apr }: { apr: ApprovalRequest }) {
   const c = useApp()
   const [note, setNote] = useState('')
@@ -969,20 +1294,30 @@ function ApprovalCard({ apr }: { apr: ApprovalRequest }) {
   const submit = async (decision: 'approve' | 'approve_session' | 'reject') => {
     setSubmitting(true)
     try {
-      await c.handleApproval(decision, note)
+      await c.handleApproval(decision, note, apr.id)
     } finally {
       setSubmitting(false)
     }
   }
   const isHigh = apr.risk === 'high'
+  const cmdPreview = formatApprovalCommand(apr)
   return (
     <div className={'approval-card' + (isHigh ? ' high' : '')} role="alertdialog" aria-label={apr.title}>
       <div className="approval-head">
         <span className="approval-badge">{isHigh ? '高危操作' : '需要确认'}</span>
         <strong>{apr.title}</strong>
       </div>
-      {apr.summary && <p className="approval-summary">{apr.summary}</p>}
-      {apr.diff && <pre className="approval-diff">{apr.diff}</pre>}
+      {cmdPreview ? (
+        <>
+          {cmdPreview.meta.length > 0 && (
+            <p className="approval-meta">{cmdPreview.meta.join(' · ')}</p>
+          )}
+          {cmdPreview.code && <pre className="approval-diff approval-code">{cmdPreview.code}</pre>}
+        </>
+      ) : (
+        apr.summary && <p className="approval-summary">{apr.summary}</p>
+      )}
+      {apr.diff && <DiffCodeView text={apr.diff} className="approval-diff" />}
       <input
         className="approval-note"
         placeholder="可选：拒绝原因或补充说明（回传给 Agent）"
@@ -1011,51 +1346,240 @@ function ApprovalCard({ apr }: { apr: ApprovalRequest }) {
 }
 
 function ToolTraces({ traces }: { traces: AgentTrace[] }) {
+  const c = useApp()
   const riskLabel = (r?: string) => (r === 'high' ? '高危' : r === 'medium' ? '需审批' : '自动')
   const statusLabel = (s: AgentTrace['status']) =>
     ({ running: '执行中', waiting: '等待审批', done: '已完成', error: '失败', denied: '已拒绝' })[s]
   return (
     <div className="react-traces">
-      {traces.map((t) => (
-        <details
-          className={'trace-card ' + t.status}
-          key={t.id}
-          open={t.status === 'error' || t.status === 'denied'}
-        >
-          <summary>
-            {t.status === 'running' && <Spinner />}
-            <span className="trace-name">{t.name}</span>
-            <span className={'trace-risk ' + (t.risk || 'auto')}>{riskLabel(t.risk)}</span>
-            <span className="trace-meta">
-              {statusLabel(t.status)}
-              {typeof t.durationMs === 'number' ? ` · ${t.durationMs}ms` : ''}
-            </span>
-          </summary>
-          <div className="trace-body">
-            {t.args && Object.keys(t.args).length > 0 && (
-              <>
-                <small>参数</small>
-                <pre>{JSON.stringify(t.args, null, 2)}</pre>
-              </>
-            )}
-            {t.output && (
-              <>
-                <small>输出</small>
-                <pre>{t.output}</pre>
-              </>
-            )}
-          </div>
-        </details>
-      ))}
+      {traces.map((t) => {
+        const formattedArgs = formatTraceArgs(t.name, t.args)
+        const formattedOut = formatTraceOutput(t.name, t.output)
+        const head = summarizeTraceHeader(t.name, t.args, t.output)
+        const artifactId = resolveTraceArtifactId(t)
+        const outIsDiff = isUnifiedDiffText(formattedOut)
+        return (
+          <details className={'trace-card ' + t.status} key={t.id}>
+            <summary>
+              {t.status === 'running' && <Spinner />}
+              <span className="trace-name">{t.name}</span>
+              {head.target && (
+                <span className="trace-target" title={head.target}>
+                  {head.target}
+                </span>
+              )}
+              {typeof head.added === 'number' && typeof head.removed === 'number' && (
+                <span className="trace-diff-stat">
+                  <i className="add">+{head.added}</i>
+                  <i className="del">-{head.removed}</i>
+                </span>
+              )}
+              {head.badge && <span className="trace-badge">{head.badge}</span>}
+              <span className={'trace-risk ' + (t.risk || 'auto')}>{riskLabel(t.risk)}</span>
+              <span className="trace-meta">
+                {statusLabel(t.status)}
+                {typeof t.durationMs === 'number' ? ` · ${formatDurationMs(t.durationMs)}` : ''}
+              </span>
+            </summary>
+            <div className="trace-body">
+              {formattedArgs && (
+                <>
+                  <div className="trace-section-head">
+                    <small>
+                      {formattedArgs.label}
+                      {formattedArgs.meta.length > 0 ? ` · ${formattedArgs.meta.join(' · ')}` : ''}
+                    </small>
+                    {artifactId && (
+                      <button
+                        type="button"
+                        className="trace-open-btn"
+                        onClick={() => c.openArtifacts(artifactId)}
+                      >
+                        查看完整产出
+                      </button>
+                    )}
+                  </div>
+                  {formattedArgs.isDiff ? (
+                    <DiffCodeView text={formattedArgs.code} />
+                  ) : (
+                    <pre className="trace-code">{formattedArgs.code}</pre>
+                  )}
+                </>
+              )}
+              {formattedOut && (
+                <>
+                  <small>输出</small>
+                  {outIsDiff ? (
+                    <DiffCodeView text={formattedOut} />
+                  ) : (
+                    <pre className="trace-code">{formattedOut}</pre>
+                  )}
+                </>
+              )}
+            </div>
+          </details>
+        )
+      })}
     </div>
   )
 }
 
-function MessageView({ m, last, loading }: { m: Message; last?: boolean; loading?: boolean }) {
+function ThinkingCard({
+  step,
+  totalSteps,
+  text,
+  active,
+}: {
+  step: number
+  totalSteps: number
+  text: string
+  active: boolean
+}) {
+  const [open, setOpen] = useState(active)
+  const preRef = useRef<HTMLPreElement>(null)
+  const prevActiveRef = useRef(active)
+
+  useEffect(() => {
+    if (active && !prevActiveRef.current) setOpen(true)
+    else if (!active && prevActiveRef.current) setOpen(false)
+    prevActiveRef.current = active
+  }, [active])
+
+  useLayoutEffect(() => {
+    if (active && open && preRef.current) {
+      preRef.current.scrollTop = preRef.current.scrollHeight
+    }
+  }, [active, open, text])
+
+  const label = totalSteps > 1 ? `思考过程 · 第 ${step} 轮` : '思考过程'
+  return (
+    <div className={'react-thinking' + (open ? ' open' : '') + (active ? ' active' : '')}>
+      <button
+        type="button"
+        className="react-thinking-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <ChevronRight size={14} className={'thinking-chevron' + (open ? ' rot' : '')} />
+        <span className="thinking-label">{label}</span>
+        {active && (
+          <span className="thinking-live-badge">
+            <Spinner />
+            <span>思考中…</span>
+          </span>
+        )}
+      </button>
+      {open && <pre ref={preRef}>{text}</pre>}
+    </div>
+  )
+}
+
+function MessageOutputsBar({ m }: { m: Message }) {
+  const c = useApp()
+  const arts = useMemo(
+    () => extractConversationArtifacts([m], c.w.documents),
+    [m, c.w.documents],
+  )
+  const files = useMemo(() => sortDeliverableFiles(arts.files), [arts.files])
+  const entries = [
+    ...files.map((f) => ({ kind: 'file' as const, f })),
+    ...arts.docs.map((d) => ({ kind: 'doc' as const, d })),
+  ]
+  if (!entries.length) return null
+  const shown = entries.slice(0, 4)
+  const rest = entries.length - shown.length
+
+  return (
+    <div className="msg-outputs-bar" aria-label="本条产出文件">
+      {shown.map((entry) => {
+        if (entry.kind === 'file') {
+          const { f } = entry
+          const pk = classifyPreviewKind(f.ext || f.name)
+          const rich = isRichPreviewKind(pk)
+          const ChipIcon =
+            pk === 'html'
+              ? Play
+              : pk === 'image' || pk === 'svg'
+                ? ImageIcon
+                : pk === 'pdf' || pk === 'markdown' || pk === 'docx' || pk === 'csv'
+                  ? FileText
+                  : FileCode2
+          return (
+            <div className={'msg-output-chip' + (rich ? ' is-rich' : '')} key={f.id}>
+              <button
+                type="button"
+                className="msg-output-chip-main"
+                title={`在 Agent 内打开 ${f.name}`}
+                onClick={() => c.openArtifacts(f.id, { preview: rich })}
+              >
+                <ChipIcon size={13} />
+                <span className="msg-output-chip-name">{f.name}</span>
+                {rich && <small>{pk === 'html' ? '运行' : '预览'}</small>}
+              </button>
+              {rich && (
+                <button
+                  type="button"
+                  className="msg-output-chip-fs"
+                  aria-label={`全屏打开 ${f.name}`}
+                  title="全屏预览"
+                  onClick={() => c.openArtifacts(f.id, { preview: true, fullscreen: true })}
+                >
+                  <Maximize2 size={11} />
+                </button>
+              )}
+            </div>
+          )
+        }
+        const { d } = entry
+        return (
+          <div className="msg-output-chip" key={d.id}>
+            <button
+              type="button"
+              className="msg-output-chip-main"
+              onClick={() => c.openArtifacts(d.id)}
+            >
+              <FileText size={13} />
+              <span className="msg-output-chip-name">{d.name}</span>
+              <small>文档</small>
+            </button>
+          </div>
+        )
+      })}
+      {rest > 0 && (
+        <button
+          type="button"
+          className="msg-output-more"
+          onClick={() => c.openArtifacts()}
+        >
+          +{rest} 更多产出
+        </button>
+      )}
+    </div>
+  )
+}
+
+function MessageView({
+  m,
+  promptText,
+  last,
+  loading,
+  activeThinkingStep,
+  liveApproval,
+}: {
+  m: Message
+  promptText?: string
+  last?: boolean
+  loading?: boolean
+  activeThinkingStep?: number | null
+  liveApproval?: ApprovalRequest | null
+}) {
   const c = useApp()
   const user = m.role === 'user'
   const fav = c.w.favorites.some((f) => f.data.messageId === m.id)
   const gen = m.origin === 'model'
+  const timeline = !user ? buildReactTimeline(m) : []
+  const totalThinkingSteps = timeline.filter((g) => !!g.thinking).length
+  const shownApproval = liveApproval !== undefined ? liveApproval : c.pendingApproval
   return (
     <article id={'message-' + m.id} className={'message ' + (user ? 'you' : 'assistant')}>
       {!user && <Whale />}
@@ -1069,27 +1593,76 @@ function MessageView({ m, last, loading }: { m: Message; last?: boolean; loading
             本次引用 · {m.cited}
           </span>
         )}
-        {m.files?.map((f, i) => (
-          <button
-            className="attached"
-            key={i}
-            onClick={() => c.setModal({ type: 'text', title: f.name, body: f.content })}
-          >
-            <FileText />
-            <span>{f.name}</span>
-            <small>{f.content.length} 字</small>
-          </button>
-        ))}
-        {!user && m.thinking && (
-          <details className="react-thinking" open={!!loading && !m.text}>
-            <summary>思考过程{loading && !m.text ? '…' : ''}</summary>
-            <pre>{m.thinking}</pre>
-          </details>
+        {!!m.files?.some((f) => isImageAttachment(f) && f.dataUrl) && (
+          <div className="msg-image-grid">
+            {m.files
+              .filter((f) => isImageAttachment(f) && f.dataUrl)
+              .map((f, i) => (
+                <button
+                  type="button"
+                  className="msg-image-thumb"
+                  key={i}
+                  title={f.name}
+                  onClick={() =>
+                    c.setModal({
+                      type: 'image',
+                      title: f.name,
+                      src: f.dataUrl!,
+                      width: f.width,
+                      height: f.height,
+                    })
+                  }
+                >
+                  <img src={f.dataUrl} alt={f.name} loading="lazy" />
+                </button>
+              ))}
+          </div>
         )}
-        {!user && !!m.traces?.length && <ToolTraces traces={m.traces} />}
-        {loading && c.pendingApproval && <ApprovalCard apr={c.pendingApproval} />}
+        {m.files
+          ?.filter((f) => !isImageAttachment(f))
+          .map((f, i) => (
+            <button
+              className="attached"
+              key={i}
+              onClick={() => c.setModal({ type: 'text', title: f.name, body: f.content })}
+            >
+              <FileText />
+              <span>{f.name}</span>
+              <small>{f.content.length} 字</small>
+            </button>
+          ))}
+        {!user && timeline.length > 0 && (
+          <ThinkingProcessView
+            message={m}
+            promptText={promptText}
+            loading={loading}
+            paused={!!loading && !!c.pendingPause}
+            activeThinkingStep={activeThinkingStep}
+            defaultExpanded={!!loading}
+            renderRawTimeline={() => (
+              <div className="react-timeline">
+                {timeline.map((group) => (
+                  <Fragment key={group.step}>
+                    {group.thinking && (
+                      <ThinkingCard
+                        step={group.step}
+                        totalSteps={totalThinkingSteps}
+                        text={group.thinking}
+                        active={!!loading && activeThinkingStep === group.step}
+                      />
+                    )}
+                    {group.traces.length > 0 && <ToolTraces traces={group.traces} />}
+                  </Fragment>
+                ))}
+              </div>
+            )}
+          />
+        )}
+        {loading && c.pendingPause && <PauseControlCard pause={c.pendingPause} msg={m} />}
+        {loading && !c.pendingPause && shownApproval && <ApprovalCard apr={shownApproval} />}
         {m.text && (user ? <div className="user-bubble">{m.text}</div> : <Markdown text={m.text} />)}
-        {loading && !m.text && !m.thinking && !m.traces?.length && (
+        {!user && !loading && <MessageOutputsBar m={m} />}
+        {loading && !m.text && !timeline.length && (
           <div className="generating" aria-hidden="true">
             <div className="loader-dots">
               <b />
@@ -1100,7 +1673,8 @@ function MessageView({ m, last, loading }: { m: Message; last?: boolean; loading
         )}
         {m.job && <TaskReceipt job={m.job} />}
         {m.notice && <NoticeActions notice={m.notice} />}
-        {m.stopped && <span className="meta">已停止生成</span>}
+        {!loading && (m.pausedSaved || m.stopped) && !user && <PartialSaveBar msg={m} />}
+        {!loading && (m.pausedSaved || m.stopped) && user && <span className="meta">已停止生成</span>}
         {m.error && (
           <p className="error">
             <CircleAlert size={16} />
@@ -1236,73 +1810,258 @@ function Thread() {
     }
     setAnchor(null)
   }, [anchor, chat.messages, limit, setAnchor])
+  const activeBgLive =
+    c.bgThreadLive &&
+    c.bgThreadLive.scope === c.w.scope &&
+    c.bgThreadLive.threadId === c.w.threadId
+      ? c.bgThreadLive
+      : null
+  const activeThread = c.w.threadId
+    ? c.w.threads.find((t) => t.id === c.w.threadId)
+    : undefined
+  const taskGroupId = activeBgLive?.groupId || activeThread?.data.groupId || ''
+  const taskGroupName =
+    c.w.groups.find((g) => g.id === taskGroupId)?.data.name ||
+    activeBgLive?.groupName ||
+    '群聊'
+  const liveOverlay = draftReply
+    ? {
+        question: draftReply.question,
+        msg: draftReply.msg,
+        activeThinkingStep: draftReply.activeThinkingStep,
+        approval: c.pendingApproval,
+      }
+    : activeBgLive
+      ? {
+          question: activeBgLive.questionId,
+          msg: activeBgLive.msg,
+          activeThinkingStep: activeBgLive.activeThinkingStep,
+          approval: activeBgLive.pendingApproval,
+        }
+      : null
   useLayoutEffect(() => {
     const el = surface.current
     if (el && follow.current && !anchor) el.scrollTop = el.scrollHeight
-  }, [chat.messages, draftReply, anchor, c.greetingNote?.key])
-  const streaming = !!draftReply
+  }, [chat.messages, liveOverlay, anchor, c.greetingNote?.key])
+  const streaming = !!liveOverlay
+  const isEmpty = !chat.messages.length && !liveOverlay && !taskGroupId
+  const starterPrompts = [
+    { num: '01', label: '代码结构', prompt: '梳理当前项目代码结构与核心模块依赖' },
+    { num: '02', label: '文献研读', prompt: '分析附带文档并提炼核心论点与关键数据' },
+    { num: '03', label: '方案推演', prompt: '拆解当前目标并制定分阶段执行计划' },
+  ]
+  const deskDate = new Intl.DateTimeFormat('zh-CN', {
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).format(c.now)
+  const deskProject = c.w.projectName(c.profile.projectId)
+  const hasActionNote = !!c.greetingNote?.action
+  const deskHeading = hasActionNote
+    ? c.greetingNote?.lines?.[0] || '此刻，想推进什么？'
+    : c.profile.nickname
+      ? `${c.profile.nickname}，此刻想推进什么？`
+      : '此刻，想推进什么？'
+  const openGreetingAction = () => {
+    const action = c.greetingNote?.action
+    if (!action) return
+    if (action.kind === 'job') {
+      if (c.ag.board.jobs.find((j) => j.id === action.id)?.handoff) c.openBrowser(action.id)
+      else c.openJob(action.id)
+    } else {
+      const task = c.w.tasks.find((r) => r.id === action.id)
+      if (task) c.editTask(task.data, task.id)
+      else c.tasks()
+    }
+  }
   return (
-    <div className="thread">
-      <main className="messages" ref={surface}>
-        <div className={'thread-width' + (!chat.messages.length ? ' first-contact' : '')}>
-          {chat && chat.messages.length > limit && (
-            <button
-              className="subtle small history-older"
-              onClick={() => {
-                const el = surface.current
-                if (!el) return
-                const dist = el.scrollHeight - el.scrollTop
-                setLimit((n) => n + 48)
-                requestAnimationFrame(() => {
-                  el.scrollTop = el.scrollHeight - dist
-                })
-              }}
-            >
-              加载更早消息
-            </button>
-          )}
-          {chat.messages.map((m, index) =>
-            index < chat.messages.length - limit || m.id === draftReply?.msg.id ? null : (
-              <Fragment key={m.id}>
-                {m.intro && index === 0 ? (
-                  <CheckInMessage info={{ key: 'intro', ...m.intro }} stored />
-                ) : (
-                  !!m.at &&
-                  (index === 0 || m.at - chat.messages[index - 1].at > 1000 * 60 * 90) && (
-                    <div className="time-gap">{readableTime(new Date(m.at), c.now)}</div>
-                  )
+    <div className={'thread' + (isEmpty ? ' is-empty' : '')}>
+      {isEmpty ? (
+        <main className="focus-hero">
+          <div className="focus-hero-inner">
+            <header className="desk-masthead">
+              <div className="desk-dateline">
+                <span className="desk-seal-mark" aria-hidden="true" />
+                <span>{deskDate}</span>
+                <span className="desk-dot">·</span>
+                <span>{deskProject}</span>
+                <span className="desk-dot">·</span>
+                <span className="desk-persona">
+                  {c.profile.name}
+                  {c.profile.role ? ` / ${c.profile.role}` : ''}
+                </span>
+              </div>
+              <div className="desk-title-row">
+                <h1 className="focus-hero-title">{deskHeading}</h1>
+                {hasActionNote && c.greetingNote?.action && (
+                  <button type="button" className="text-button focus-hero-link" onClick={openGreetingAction}>
+                    {c.greetingNote.action.label}
+                    <ChevronRight size={14} />
+                  </button>
                 )}
-                <MessageView m={m} last={index === chat.messages.length - 1 && !streaming} />
-                {draftReply?.question === m.id && <MessageView m={draftReply.msg} loading />}
-              </Fragment>
-            ),
+              </div>
+            </header>
+            <div className="focus-hero-composer">
+              <InputBox />
+            </div>
+            <nav className="desk-index-row" aria-label="研究入口">
+              {starterPrompts.map((item) => (
+                <button
+                  key={item.num}
+                  type="button"
+                  className="desk-index-item"
+                  onClick={() => {
+                    c.setDraft(item.prompt)
+                    c.focus()
+                  }}
+                >
+                  <span className="desk-index-num">{item.num}</span>
+                  <span className="desk-index-copy">
+                    <strong>{item.label}</strong>
+                    <small>{item.prompt}</small>
+                  </span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        </main>
+      ) : (
+        <>
+          {taskGroupId && (
+            <div
+              className={'group-task-banner' + (activeBgLive ? ' live ' + activeBgLive.status : '')}
+              role="region"
+              aria-label="群聊分工任务状态"
+            >
+              <div className="group-task-banner-info">
+                {activeBgLive ? <Spinner /> : <UsersRound size={15} />}
+                <strong>
+                  {activeBgLive
+                    ? activeBgLive.status === 'waiting'
+                      ? '等待确认操作'
+                      : '正在执行群聊分工任务'
+                    : '群聊分工任务记录'}
+                </strong>
+                <span>来自「{taskGroupName}」</span>
+              </div>
+              <div className="group-task-banner-actions">
+                {activeBgLive && (
+                  <button
+                    type="button"
+                    className="subtle small"
+                    onClick={() =>
+                      void c.stopGroupTask(
+                        activeBgLive.groupId,
+                        activeBgLive.roundId,
+                        activeBgLive.taskId,
+                      )
+                    }
+                  >
+                    <Square size={12} />
+                    停止任务
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="subtle small"
+                  onClick={() => c.switchDesk(taskGroupId, true)}
+                >
+                  <ArrowLeft size={13} />
+                  返回群聊
+                </button>
+              </div>
+            </div>
           )}
-          {c.greetingNote && <CheckInMessage key={c.greetingNote.key} info={c.greetingNote} />}
-        </div>
-      </main>
-      <div className="thread-input">
-        {away && (
-          <Icon
-            label="回到底部"
-            className="go-end"
-            onClick={() => {
-              if (surface.current) surface.current.scrollTop = surface.current.scrollHeight
-            }}
-          >
-            <ChevronDown />
-          </Icon>
-        )}
-        <InputBox />
-      </div>
+          <main className="messages" ref={surface}>
+            <div className="thread-width">
+              {chat && chat.messages.length > limit && (
+                <button
+                  className="subtle small history-older"
+                  onClick={() => {
+                    const el = surface.current
+                    if (!el) return
+                    const dist = el.scrollHeight - el.scrollTop
+                    setLimit((n) => n + 48)
+                    requestAnimationFrame(() => {
+                      el.scrollTop = el.scrollHeight - dist
+                    })
+                  }}
+                >
+                  加载更早消息
+                </button>
+              )}
+              {chat.messages.map((m, index) =>
+                index < chat.messages.length - limit || m.id === liveOverlay?.msg.id ? null : (
+                  <Fragment key={m.id}>
+                    {m.intro && index === 0 ? (
+                      <CheckInMessage info={{ key: 'intro', ...m.intro }} stored />
+                    ) : (
+                      !!m.at &&
+                      (index === 0 || m.at - chat.messages[index - 1].at > 1000 * 60 * 90) && (
+                        <div className="time-gap">{readableTime(new Date(m.at), c.now)}</div>
+                      )
+                    )}
+                    <MessageView
+                      m={m}
+                      promptText={
+                        m.role === 'assistant' && index > 0 && chat.messages[index - 1]?.role === 'user'
+                          ? chat.messages[index - 1].text
+                          : undefined
+                      }
+                      last={index === chat.messages.length - 1 && !streaming}
+                    />
+                    {liveOverlay?.question === m.id && (
+                      <MessageView
+                        m={liveOverlay.msg}
+                        promptText={m.role === 'user' ? m.text : undefined}
+                        loading
+                        activeThinkingStep={liveOverlay.activeThinkingStep}
+                        liveApproval={liveOverlay.approval}
+                      />
+                    )}
+                  </Fragment>
+                ),
+              )}
+              {c.greetingNote && <CheckInMessage key={c.greetingNote.key} info={c.greetingNote} />}
+            </div>
+          </main>
+          <div className="thread-input">
+            {away && (
+              <Icon
+                label="回到底部"
+                className="go-end"
+                onClick={() => {
+                  if (surface.current) surface.current.scrollTop = surface.current.scrollHeight
+                }}
+              >
+                <ChevronDown />
+              </Icon>
+            )}
+            <InputBox />
+          </div>
+        </>
+      )}
     </div>
   )
 }
 
 export function ChatSurface() {
   const c = useApp()
+  const activeBgLive =
+    c.bgThreadLive &&
+    c.bgThreadLive.scope === c.w.scope &&
+    c.bgThreadLive.threadId === c.w.threadId
+      ? c.bgThreadLive
+      : null
+  const liveMsg = c.draftReply?.msg ?? activeBgLive?.msg
+  const artifacts = useMemo(() => {
+    const msgs = liveMsg ? [...c.chat.messages, liveMsg] : c.chat.messages
+    return extractConversationArtifacts(msgs, c.w.documents)
+  }, [c.chat.messages, liveMsg, c.w.documents])
+
   return (
     <div
-      className="chat-surface"
+      className={'chat-surface' + (c.artifactsOpen ? ' with-artifacts' : '')}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -1319,6 +2078,7 @@ export function ChatSurface() {
       }}
     >
       <Thread />
+      {c.artifactsOpen && <ArtifactsPanel artifacts={artifacts} />}
     </div>
   )
 }

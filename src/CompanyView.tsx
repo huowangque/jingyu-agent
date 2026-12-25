@@ -715,7 +715,10 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
   const old = w.groups.find((g) => g.id === edit)
   const [name, setName] = useState(old?.data.name ?? '')
   const [guide, setGuide] = useState(old?.data.guide ?? '')
-  const [depth, setDepth] = useState(old?.data.depth ?? 2)
+  const [depth, setDepth] = useState(old?.data.depth ?? 6)
+  const [workflow, setWorkflow] = useState<'discuss' | 'plan_tasks' | 'auto_execute'>(
+    old?.data.workflow ?? 'discuss',
+  )
   const [groupKind, setGroupKind] = useState<'project' | 'collective'>(
     old?.data.kind ?? defaultKind ?? 'collective',
   )
@@ -766,6 +769,7 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
       members: archived && old ? old.data.members : validIds,
       guide: guide.trim(),
       depth,
+      workflow,
       archived,
       kind: groupKind,
       projectId: groupKind === 'project' ? projectId : undefined,
@@ -867,28 +871,82 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
           <p className="subtext">该项目下不足 2 位助理，请先添加助理或切换为「集体群聊」。</p>
         )}
       </div>
-      <Field name="讨论目标（选填）">
+      <Field name="群聊定位（选填）">
         <textarea
           rows={2}
           value={guide}
           maxLength={800}
-          placeholder="这个群经常要一起解决什么？"
+          placeholder="这个群平时主要一起聊什么、各自侧重什么？"
           onChange={(e) => setGuide(e.target.value)}
         />
       </Field>
       <div className="spread">
-        <strong>讨论深度</strong>
+        <strong>发言轮数</strong>
         <div className="depth-picker">
-          {['简短', '充分', '深入'].map((t, i) => (
-            <button type="button" key={t} aria-pressed={depth === i + 1} onClick={() => setDepth(i + 1)}>
-              {t}
+          {[
+            [3, '3 轮'],
+            [6, '6 轮'],
+            [10, '10 轮'],
+            [15, '15 轮'],
+            [20, '20 轮'],
+            [0, '不限轮数'],
+          ].map(([val, label]) => (
+            <button
+              type="button"
+              key={val}
+              aria-pressed={depth === val}
+              onClick={() => setDepth(Number(val))}
+            >
+              {label}
+            </button>
+          ))}
+          <input
+            type="number"
+            min={1}
+            max={99}
+            aria-label="自定义轮数"
+            className="depth-custom-input"
+            placeholder="自填"
+            value={depth > 0 ? depth : ''}
+            onChange={(e) => {
+              const raw = e.target.value
+              if (!raw) return
+              const n = Math.max(1, Math.min(99, Math.floor(Number(raw) || 1)))
+              setDepth(n)
+            }}
+          />
+        </div>
+      </div>
+      <div className="spread">
+        <strong>协作模式</strong>
+        <div className="depth-picker">
+          {(
+            [
+              ['discuss', '仅讨论'],
+              ['plan_tasks', '聊完出分工'],
+              ['auto_execute', '聊完自动执行'],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              type="button"
+              key={val}
+              aria-pressed={workflow === val}
+              onClick={() => setWorkflow(val)}
+            >
+              {label}
             </button>
           ))}
         </div>
       </div>
       <p className="subtext">
-        每轮每人先给观点，{depth > 1 ? '再主动回应 ' + (depth - 1) + ' 次，' : ''}主持人总结。最多{' '}
-        {ids.length + depth} 次发言。群成员可以看到此群历史和共享信息。
+        {depth === 0
+          ? '不限固定轮数，持续围绕主题深入并在达成实质共识后自动收口（也可随时点击「提前总结」或「停止」）。'
+          : `每位助理依次发言 ${depth} 次 + 主持人总结，共 ${Math.max(2, ids.length) * depth + 1} 次发言。`}
+        {workflow === 'auto_execute'
+          ? '讨论结束后将自动拆解任务、并行执行并回到群里逐个汇报。'
+          : workflow === 'plan_tasks'
+            ? '讨论结束后将自动生成可编辑分工看板，确认后并行执行并回群汇报。'
+            : '群成员会持续记住群聊上下文，聊完也可随时点「拆解并分工」让成员各自去执行。'}
       </p>
       {error && <p className="error">{error}</p>}
       <div className="person-actions">

@@ -293,35 +293,43 @@
 .markdown li::marker {
   color: var(--caption);
 }
-.markdown :first-child {
+.markdown > :first-child {
   margin-top: 0;
 }
-.markdown :last-child {
+.markdown > :last-child {
   margin-bottom: 0;
 }
 .markdown code {
-  font:
-    0.92em/1.6 Consolas,
-    Monaco,
-    monospace;
+  font-family: var(--font-mono, 'Cascadia Code', Consolas, Monaco, monospace);
+  font-size: 0.9em;
+  line-height: 1.6;
   color: var(--strong);
   background: var(--field);
   border-radius: 5px;
   padding: 2px 5px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .markdown pre {
   position: relative;
   padding: 18px 46px 16px 18px;
   background: var(--field);
   border-radius: 14px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .markdown pre code {
+  display: block;
   padding: 0;
   background: none;
   color: var(--text);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .copy-code {
   position: absolute;

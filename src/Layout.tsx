@@ -1,10 +1,8 @@
 import { Face, Stack } from './Faces'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { meetingActivity, taskActivity, type Activity } from './activity'
 import {
-  AppWindow,
   Archive,
-  Bell,
   BookOpen,
   Building2,
   CalendarDays,
@@ -13,369 +11,147 @@ import {
   ChevronRight,
   CloudOff,
   Ellipsis,
+  FileCode2,
   FolderKanban,
-  FolderTree,
   Link2,
-  ListChecks,
-  Menu,
-  MessageSquareText,
-  Mic,
-  Monitor,
   Moon,
   Palette,
-  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   Sparkles,
-  Star,
   Sun,
   UserRound,
   UsersRound,
   X,
 } from 'lucide-react'
 import { useApp } from './controller'
-import { dateKey, fullDate, overdue, orderTasks } from './time'
+import { fullDate } from './time'
 import { Icon, Spinner } from './ui'
-import { StageQuickControls } from './ChatControls'
-import { desktop } from './api'
-import { M3_SEEDS, applyTheme, loadTheme, type M3Mode, type M3Seed } from './theme'
+import { extractConversationArtifacts, extractGroupArtifacts } from './artifacts'
+import { rows } from './types'
+import {
+  M3_SEEDS,
+  UI_FONT_PRESETS,
+  applyTheme,
+  loadTheme,
+  subscribeTheme,
+  type M3Mode,
+  type M3Seed,
+  type UIFontPreset,
+} from './theme'
 
-type NavItem = {
-  id: string
-  label: string
-  icon: typeof MessageSquareText
-  active: boolean
-  count?: number
-  action: () => void
-}
-
-export function BentoTopbar({
-  onToggleTree,
-}: {
-  onToggleTree: () => void
-}) {
+export function SidebarThemeMenu({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const c = useApp()
-  const { w, ag, now, route, mobile } = c
   const [theme, setTheme] = useState(loadTheme)
-  const changeSeed = (seed: M3Seed) => {
-    setTheme((prev) => {
-      applyTheme(seed, prev.mode)
-      return { seed, mode: prev.mode }
-    })
-  }
-  const changeMode = (mode: M3Mode) => {
-    setTheme((prev) => {
-      applyTheme(prev.seed, mode)
-      return { seed: prev.seed, mode }
-    })
-  }
-  const pending = ag.board.jobs.filter((r) => r.unread || r.status === 'waiting').length
-  const due = w.tasks.filter((t) => !t.data.done && t.data.date === dateKey(now)).length
-  const upcoming = w.tasks
-    .filter((t) => (t.data.date === dateKey(now) && !t.data.done) || overdue(t.data, now))
-    .sort(orderTasks)
-  const bellDot = pending > 0 || upcoming.length > 0
-
-  const primaryNav: NavItem[] = [
-    { id: 'chat', label: '对话', icon: MessageSquareText, active: route === 'chat', action: c.talk },
-    {
-      id: 'space',
-      label: '工作空间',
-      icon: FolderKanban,
-      active: route === 'space',
-      action: () => c.show('space'),
-    },
-    {
-      id: 'jobs',
-      label: '任务中心',
-      icon: ListChecks,
-      active: route === 'agent' || route === 'job',
-      count: pending,
-      action: () => c.jobs(),
-    },
-    {
-      id: 'tasks',
-      label: '日程',
-      icon: CalendarDays,
-      active: route === 'tasks',
-      count: due,
-      action: () => c.tasks(),
-    },
-  ]
-  const moreNav: NavItem[] = [
-    {
-      id: 'group',
-      label: '团队与项目',
-      icon: UsersRound,
-      active: route === 'group',
-      action: () => c.company(),
-    },
-    {
-      id: 'favorites',
-      label: '我的收藏',
-      icon: Star,
-      active: route === 'favorites',
-      action: () => c.show('favorites'),
-    },
-    {
-      id: 'apps',
-      label: '应用接管',
-      icon: AppWindow,
-      active: route === 'apps',
-      action: () => c.show('apps'),
-    },
-    {
-      id: 'guide',
-      label: '使用指南',
-      icon: BookOpen,
-      active: false,
-      action: c.guide,
-    },
-  ]
-  const navItems = [...primaryNav, ...moreNav.slice(0, 3)]
-  const moreActive = moreNav.some((item) => item.active)
+  useEffect(() => subscribeTheme(setTheme), [])
+  const changeSeed = (seed: M3Seed) => applyTheme(seed, theme.mode, theme.font)
+  const changeMode = (mode: M3Mode) => applyTheme(theme.seed, mode, theme.font)
+  const changeFont = (font: UIFontPreset) => applyTheme(theme.seed, theme.mode, font)
+  const open = c.menu === 'theme'
 
   return (
-    <>
-      <header className="bento-topbar" aria-label="主导航">
-        <div className="bento-bar-left">
-          <Icon label="打开菜单" className="mobile-only bento-menu-btn" onClick={() => c.setMobile(true)}>
-            <Menu size={19} />
-          </Icon>
-          {route !== 'browser' && route !== 'apps' && (
-            <Icon label="项目与会话" className="bento-tree-toggle" onClick={onToggleTree}>
-              <FolderTree size={18} />
-            </Icon>
-          )}
-          <button
-            type="button"
-            className="bento-brand"
-            onClick={c.talk}
-            title="回到对话主视图"
-          >
-            <img src="/logo.svg" alt="灵核" />
-            <span className="bento-brand-text">灵核</span>
-          </button>
-        </div>
-
-        <nav className="bento-nav-pills" aria-label="工作台视图">
-          {primaryNav.map(({ id, label, icon: NavI, active, count, action }) => (
-            <button
-              key={id}
-              type="button"
-              className={'bento-pill' + (active ? ' active' : '')}
-              aria-current={active ? 'page' : undefined}
-              onClick={action}
-            >
-              <NavI size={15} />
-              <span>{label}</span>
-              {!!count && <b className="bento-pill-count">{count > 99 ? '99+' : count}</b>}
-            </button>
-          ))}
-          <div className="bento-more-menu" data-menu="">
-            <button
-              type="button"
-              className={'bento-pill' + (moreActive ? ' active' : '')}
-              aria-expanded={c.menu === 'more'}
-              onClick={() => c.setMenu(c.menu === 'more' ? '' : 'more')}
-            >
-              <span>更多</span>
-              <ChevronDown size={13} />
-            </button>
-            {c.menu === 'more' && (
-              <div className="popup bento-more-pop">
-                {moreNav.map(({ id, label, icon: MoreI, active, action }) => (
+    <div className="m3-theme-menu" data-menu="">
+      <Icon
+        label="个性化主题与配色"
+        className={'tree-dock-btn' + (open ? ' active' : '')}
+        aria-expanded={open}
+        onClick={() => c.setMenu(open ? '' : 'theme')}
+      >
+        <Palette size={17} />
+      </Icon>
+      {open && (
+        <div className="popup m3-theme-pop tree-theme-pop" role="dialog" aria-label="外观设置">
+          <div className="m3-theme-section">
+            <span className="m3-theme-label">外观</span>
+            <div className="m3-mode-group" role="group" aria-label="外观模式">
+              <button
+                type="button"
+                className={'m3-mode-btn' + (theme.mode === 'light' ? ' active' : '')}
+                aria-pressed={theme.mode === 'light'}
+                onClick={() => changeMode('light')}
+              >
+                <Sun size={14} />
+                <span>浅色</span>
+              </button>
+              <button
+                type="button"
+                className={'m3-mode-btn' + (theme.mode === 'dark' ? ' active' : '')}
+                aria-pressed={theme.mode === 'dark'}
+                onClick={() => changeMode('dark')}
+              >
+                <Moon size={14} />
+                <span>深色</span>
+              </button>
+            </div>
+          </div>
+          <div className="m3-theme-section">
+            <span className="m3-theme-label">色彩主题</span>
+            <div className="m3-swatches m3-swatches-compact" role="group" aria-label="色彩主题">
+              {M3_SEEDS.map((s) => {
+                const active = theme.seed === s.id
+                return (
                   <button
-                    key={id}
+                    key={s.id}
                     type="button"
-                    className={active ? 'active' : ''}
-                    onClick={() => {
-                      c.setMenu('')
-                      action()
-                    }}
+                    className={'m3-swatch' + (active ? ' active' : '')}
+                    title={s.name}
+                    aria-label={s.name}
+                    aria-pressed={active}
+                    onClick={() => changeSeed(s.id)}
                   >
-                    <MoreI size={15} />
-                    <span>{label}</span>
+                    <span
+                      className="m3-swatch-disc"
+                      style={{
+                        background: `linear-gradient(135deg, ${s.primary} 0%, ${s.primary} 56%, ${s.tertiary} 100%)`,
+                      }}
+                    >
+                      {active && <Check size={13} strokeWidth={2.6} />}
+                    </span>
+                    <small>{s.name}</small>
                   </button>
-                ))}
-              </div>
-            )}
+                )
+              })}
+            </div>
           </div>
-        </nav>
-
-        <div className="bento-bar-right">
-          <Icon
-            label="搜索 (Ctrl K)"
-            className="bento-bar-icon"
-            onClick={() => c.setModal({ type: 'search' })}
-          >
-            <Search size={17} />
-          </Icon>
-          <button
-            type="button"
-            className={'bento-mode-pill' + (c.voiceBarOpen ? ' active' : '')}
-            onClick={() => (c.voiceBarOpen ? c.setVoiceBarOpen(false) : c.openVoicePlugin({ autoListen: false }))}
-            title="语音与桌面操控插件 (Ctrl Shift V)"
-            aria-label="语音操控"
-            aria-pressed={c.voiceBarOpen}
-          >
-            <Mic size={14} />
-            <span>语音操控</span>
-          </button>
-          <div className="m3-theme-menu" data-menu="">
-            <Icon
-              label="个性化主题与配色"
-              className={'bento-bar-icon' + (c.menu === 'theme' ? ' active' : '')}
-              aria-expanded={c.menu === 'theme'}
-              onClick={() => c.setMenu(c.menu === 'theme' ? '' : 'theme')}
-            >
-              <Palette size={17} />
-            </Icon>
-            {c.menu === 'theme' && (
-              <div className="popup m3-theme-pop" role="dialog" aria-label="个性化主题">
-                <div className="m3-theme-section">
-                  <span className="m3-theme-label">个性化配色 · Material You</span>
-                  <div className="m3-swatches" role="group" aria-label="主题色板">
-                    {M3_SEEDS.map((s) => {
-                      const active = theme.seed === s.id
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={'m3-swatch' + (active ? ' active' : '')}
-                          title={s.name}
-                          aria-label={s.name}
-                          aria-pressed={active}
-                          onClick={() => changeSeed(s.id)}
-                        >
-                          <span
-                            className="m3-swatch-disc"
-                            style={{
-                              background: `conic-gradient(${s.primary} 0deg 180deg, ${s.container} 180deg 270deg, ${s.tertiary} 270deg 360deg)`,
-                            }}
-                          >
-                            {active && <Check size={14} strokeWidth={2.8} />}
-                          </span>
-                          <small>{s.name}</small>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-                <div className="m3-theme-section">
-                  <span className="m3-theme-label">外观模式</span>
-                  <div className="m3-mode-group" role="group" aria-label="外观模式">
-                    <button
-                      type="button"
-                      className={'m3-mode-btn' + (theme.mode === 'light' ? ' active' : '')}
-                      aria-pressed={theme.mode === 'light'}
-                      onClick={() => changeMode('light')}
-                    >
-                      <Sun size={14} />
-                      <span>浅色</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={'m3-mode-btn' + (theme.mode === 'dark' ? ' active' : '')}
-                      aria-pressed={theme.mode === 'dark'}
-                      onClick={() => changeMode('dark')}
-                    >
-                      <Moon size={14} />
-                      <span>深色</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+          <div className="m3-theme-section">
+            <span className="m3-theme-label">字体</span>
+            <div className="m3-font-grid" role="group" aria-label="界面字体">
+              {UI_FONT_PRESETS.map((f) => {
+                const active = theme.font === f.id
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={'m3-font-btn' + (active ? ' active' : '')}
+                    style={{ fontFamily: f.stack }}
+                    aria-pressed={active}
+                    onClick={() => changeFont(f.id)}
+                  >
+                    <span>{f.name}</span>
+                    {active && <Check size={13} strokeWidth={2.4} />}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="m3-theme-foot">
+              <p className="m3-font-hint">代码区固定等宽</p>
+              <button
+                type="button"
+                className="m3-theme-settings-link"
+                onClick={() => {
+                  c.setMenu('')
+                  onOpenSettings?.()
+                  c.settings('personal')
+                }}
+              >
+                更多设置
+              </button>
+            </div>
           </div>
-          <Icon label="通知" className="bento-bar-icon top-bell" onClick={() => c.setModal({ type: 'reminders' })}>
-            <Bell size={18} />
-            {bellDot && <span />}
-          </Icon>
-          <Icon label="设置" className="bento-bar-icon" onClick={() => c.settings()}>
-            <Settings2 size={18} />
-          </Icon>
-          {w.status?.mode === 'desktop' && (
-            <Icon
-              label="收起到系统托盘"
-              className="bento-bar-icon"
-              onClick={() => void desktop('hide').catch(() => c.toast('无法隐藏窗口'))}
-            >
-              <Monitor size={18} />
-            </Icon>
-          )}
         </div>
-      </header>
-
-      {mobile && (
-        <>
-          <div className="shade bento-nav-shade" onClick={() => c.setMobile(false)} />
-          <aside className="bento-mobile-drawer" aria-label="移动导航菜单">
-            <div className="bento-drawer-head">
-              <div className="bento-brand">
-                <img src="/logo.svg" alt="灵核" />
-                <span className="bento-brand-text">灵核</span>
-                <span className="bento-brand-mono">OmniCore</span>
-              </div>
-              <Icon label="关闭菜单" onClick={() => c.setMobile(false)}>
-                <X size={18} />
-              </Icon>
-            </div>
-            <nav className="bento-drawer-list">
-              {navItems.map(({ id, label, icon: NavI, active, count, action }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={'bento-drawer-item' + (active ? ' active' : '')}
-                  onClick={() => {
-                    c.setMobile(false)
-                    action()
-                  }}
-                >
-                  <NavI size={17} />
-                  <span>{label}</span>
-                  {!!count && <b className="bento-pill-count">{count > 99 ? '99+' : count}</b>}
-                </button>
-              ))}
-            </nav>
-            <div className="bento-drawer-foot">
-              <button
-                type="button"
-                className="bento-drawer-item"
-                onClick={() => {
-                  c.setMobile(false)
-                  c.setModal({ type: 'search' })
-                }}
-              >
-                <Search size={17} />
-                <span>全局搜索</span>
-              </button>
-              <button
-                type="button"
-                className="bento-drawer-item"
-                onClick={() => {
-                  c.setMobile(false)
-                  c.guide()
-                }}
-              >
-                <BookOpen size={17} />
-                <span>使用指南</span>
-              </button>
-              <button
-                type="button"
-                className="bento-drawer-item"
-                onClick={() => {
-                  c.setMobile(false)
-                  c.settings()
-                }}
-              >
-                <Settings2 size={17} />
-                <span>设置</span>
-              </button>
-            </div>
-          </aside>
-        </>
       )}
-    </>
+    </div>
   )
 }
 
@@ -394,6 +170,43 @@ function ContactMenu() {
       </Icon>
       {c.menu === 'contact' && (
         <div className="popup">
+          <button
+            onClick={() => {
+              c.setMenu('')
+              c.cite({ scope: c.w.scope, kind: 'conversation' })
+            }}
+          >
+            <Link2 />
+            跨会话引用
+          </button>
+          <button
+            onClick={() => {
+              c.setMenu('')
+              c.toggleArtifacts()
+            }}
+          >
+            <FileCode2 />
+            {c.artifactsOpen ? '收起产出面板' : '产出与改动面板'}
+          </button>
+          <button
+            onClick={() => {
+              c.setMenu('')
+              c.tasks()
+            }}
+          >
+            <CalendarDays />
+            今日日程
+          </button>
+          <button
+            onClick={() => {
+              c.setMenu('')
+              c.show('space')
+            }}
+          >
+            <FolderKanban />
+            工作空间与资料库
+          </button>
+          <div className="popup-rule" />
           <button
             onClick={() => {
               c.setMenu('')
@@ -416,10 +229,6 @@ function ContactMenu() {
           <button onClick={() => c.company('group')}>
             <UsersRound />
             创建讨论群
-          </button>
-          <button onClick={() => c.cite()}>
-            <Link2 />
-            引用上下文
           </button>
           <button onClick={() => c.settings('personal')}>
             <UserRound />
@@ -447,9 +256,20 @@ function ContactMenu() {
 function currentActivity(c: ReturnType<typeof useApp>): Activity | null {
   const { w, ag, route } = c
   if (route === 'group') {
-    return w.offline ? null : meetingActivity(w.rounds.find((r) => r.data.status === 'running')?.data)
+    const activeRound = w.rounds.find(
+      (r) =>
+        r.data.status === 'running' ||
+        r.data.taskStage === 'planning' ||
+        r.data.taskStage === 'executing' ||
+        r.data.taskStage === 'reporting',
+    )
+    return w.offline ? null : meetingActivity(activeRound?.data)
   }
   if (route !== 'chat') return null
+  if (c.bgThreadLive && c.bgThreadLive.scope === w.scope && c.bgThreadLive.threadId === w.threadId) {
+    const waiting = c.bgThreadLive.status === 'waiting'
+    return { label: waiting ? '等待确认操作' : '正在执行群聊任务', waiting }
+  }
   if (c.reading) return { label: '正在读取附件' }
   if (c.replyStep) return { label: c.replyStep }
   if (ag.starting) return { label: '正在接收任务' }
@@ -509,7 +329,7 @@ function Contact({ activity, showFace = true }: { activity: Activity | null; sho
             aria-label={'打开 ' + name + ' 的内置浏览器'}
             title={'点击 ' + name + ' 图标打开内置浏览器'}
           >
-            <Face avatar={w.profile.avatar} size={30} />
+            <Face avatar={w.profile.avatar} size={24} />
           </button>
         ))}
       <button
@@ -562,7 +382,13 @@ const routeTitles: Record<string, string> = {
   apps: '应用接管',
 }
 
-export function Header() {
+export function Header({
+  treeCollapsed = false,
+  onToggleTree,
+}: {
+  treeCollapsed?: boolean
+  onToggleTree?: () => void
+}) {
   const c = useApp()
   const { w, route, now } = c
   const activity = useContactActivity(c)
@@ -570,9 +396,39 @@ export function Header() {
   const activeThread = w.threadId ? w.threads.find((t) => t.id === w.threadId) : undefined
   const threadTitle = activeThread?.data.title ?? '助理会话'
   const projLabel = w.projectName(w.profile.projectId)
+
+  const activeBgLive =
+    c.bgThreadLive &&
+    c.bgThreadLive.scope === w.scope &&
+    c.bgThreadLive.threadId === w.threadId
+      ? c.bgThreadLive
+      : null
+  const liveMsg = c.draftReply?.msg ?? activeBgLive?.msg
+  const artifactCounts = useMemo(() => {
+    if (route === 'chat') {
+      const msgs = liveMsg ? [...c.chat.messages, liveMsg] : c.chat.messages
+      return extractConversationArtifacts(msgs, w.documents).counts
+    }
+    if (route === 'group') {
+      const groupRounds = rows(w.all, 'round').filter((r) => r.scope === w.room)
+      return extractGroupArtifacts(groupRounds, w.all, w.documents).counts
+    }
+    return null
+  }, [route, c.chat.messages, liveMsg, w.all, w.room, w.documents])
+
   return (
     <header className={'topline bento-stage-head' + (activity ? ' with-activity' : '')}>
       <div className="top-left">
+        {onToggleTree && (
+          <Icon
+            label={treeCollapsed ? '展开侧边栏' : '收起侧边栏'}
+            className={'stage-sidebar-toggle' + (!treeCollapsed ? ' is-tree-open' : '')}
+            aria-expanded={!treeCollapsed}
+            onClick={onToggleTree}
+          >
+            {treeCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </Icon>
+        )}
         {chatMode ? (
           <>
             <Contact activity={activity} showFace={true} />
@@ -608,19 +464,31 @@ export function Header() {
         )}
       </div>
       <div className="top-right">
-        {route === 'chat' && (
-          <>
-            <StageQuickControls />
-            <button
-              type="button"
-              className="stage-cite-btn"
-              title="从其他隔离对话中选择片段并引用到本轮"
-              onClick={() => c.cite({ scope: w.scope, kind: 'conversation' })}
-            >
-              <Link2 size={13} />
-              <span>跨会话引用</span>
-            </button>
-          </>
+        {chatMode && artifactCounts && (artifactCounts.total > 0 || c.artifactsOpen) && (
+          <button
+            type="button"
+            className={'stage-artifacts-btn' + (c.artifactsOpen ? ' active' : '')}
+            aria-label="查看本会话文件、代码改动与产出"
+            aria-pressed={c.artifactsOpen}
+            title={
+              artifactCounts.total > 0
+                ? `产出与改动：${artifactCounts.files} 文件 · ${artifactCounts.commands} 指令 · ${artifactCounts.docs + artifactCounts.snippets} 文档/片段`
+                : '打开文件、代码改动与产出面板'
+            }
+            onClick={c.toggleArtifacts}
+          >
+            <FileCode2 size={14} />
+            <span>产出</span>
+            {artifactCounts.total > 0 && (
+              <b className="stage-chip-count">{artifactCounts.total > 99 ? '99+' : artifactCounts.total}</b>
+            )}
+            {(artifactCounts.addedLines > 0 || artifactCounts.removedLines > 0) && (
+              <small className="stage-diff-mini">
+                <i className="add">+{artifactCounts.addedLines}</i>
+                <i className="del">-{artifactCounts.removedLines}</i>
+              </small>
+            )}
+          </button>
         )}
         {w.offline ? (
           <button className="offline" onClick={() => void w.refresh()}>
@@ -638,6 +506,18 @@ export function Header() {
           <Icon label="群成员与设置" onClick={() => c.company('group', w.room)}>
             <UsersRound />
           </Icon>
+        )}
+        {!chatMode && (
+          <button
+            type="button"
+            className="stage-close-view-btn"
+            aria-label="关闭并返回对话"
+            title="关闭当前页面并返回对话"
+            onClick={() => c.talk()}
+          >
+            <span>返回对话</span>
+            <X size={14} />
+          </button>
         )}
       </div>
     </header>

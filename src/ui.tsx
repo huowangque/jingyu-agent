@@ -1,10 +1,13 @@
 import { Face } from './Faces'
 import { useEffect, useRef, type ReactNode, type ButtonHTMLAttributes, type MouseEvent } from 'react'
 import { Check, Copy, LoaderCircle, X, type LucideIcon } from 'lucide-react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { type Components, type Options } from 'react-markdown'
+import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
 import { useApp } from './controller'
 import { call, copyText } from './api'
+import { normalizeMathDelimiters } from './markdownMath'
 
 export function Icon({
   label,
@@ -219,12 +222,20 @@ const markdownComponents: Components = {
     </pre>
   ),
 }
-const plugins = [remarkGfm]
+const remarkPlugins: Options['remarkPlugins'] = [remarkMath, remarkGfm]
+const rehypePlugins: Options['rehypePlugins'] = [
+  [rehypeKatex, { throwOnError: false, strict: 'ignore' }],
+]
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
-      <ReactMarkdown remarkPlugins={plugins} components={markdownComponents} skipHtml>
-        {text}
+      <ReactMarkdown
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        components={markdownComponents}
+        skipHtml
+      >
+        {normalizeMathDelimiters(text)}
       </ReactMarkdown>
     </div>
   )

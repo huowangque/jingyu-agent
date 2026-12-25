@@ -1,5 +1,6 @@
 import { Face } from './Faces'
 import { CompanySettings } from './CompanyView'
+import { SkillsCenter } from './SkillsCenter'
 import { personaSoul, projectMember, shared } from './company'
 import { Connections } from './Connections'
 import { Usage } from './Usage'
@@ -38,7 +39,7 @@ import {
 } from 'lucide-react'
 import { useApp } from './controller'
 import { Badge, Dialog, Field, RowOption, Spinner, Switch } from './ui'
-import { call, codegraphOp, copyText, desktop, desktopOp, download, pluginOp, providerOp, agentConfigOp, skillOp, sshOp, ragOp, voiceOp, sendSystemNotification } from './api'
+import { call, codegraphOp, copyText, desktop, desktopOp, download, pluginOp, providerOp, agentConfigOp, sshOp, ragOp, voiceOp, sendSystemNotification } from './api'
 import { Memories } from './Management'
 import { formatTokens, modelContextWindow } from './contextUsage'
 import { exportCompany, prepareRestore } from './backup'
@@ -55,6 +56,29 @@ import {
   type Status,
 } from './types'
 import { deliverTaskNotification, type NotifyMode, type SendMode } from './prefs'
+import {
+  M3_SEEDS,
+  UI_FONT_PRESETS,
+  applyTheme,
+  loadTheme,
+  subscribeTheme,
+  type M3Mode,
+  type M3Seed,
+  type UIFontPreset,
+} from './theme'
+import {
+  loadThinkingView,
+  saveThinkingView,
+  subscribeThinkingView,
+  type ThinkingViewPref,
+} from './thinkingGraph'
+import {
+  loadPausePolicy,
+  savePausePolicy,
+  subscribePausePolicy,
+  type AutoPauseMode,
+  type PausePolicy,
+} from './pauseControl'
 import { dateKey, readableTime } from './time'
 import { buildICS } from './export'
 
@@ -495,14 +519,6 @@ type AgentCfgState = {
   searchProvider: string
   hasSearchKey: boolean
 }
-type SkillEntry = {
-  id: string
-  name: string
-  description: string
-  enabled: boolean
-  body: string
-  readonly: boolean
-}
 
 type RAGStatus = {
   roots: string[]
@@ -695,22 +711,17 @@ function RAGSection() {
 }
 
 function AgentSettings() {
-  const { toast } = useApp()
+  const c = useApp()
+  const { toast } = c
   const [cfg, setCfg] = useState<AgentCfgState | null>(null)
   const [newDir, setNewDir] = useState('')
   const [searchKey, setSearchKey] = useState('')
-  const [skills, setSkills] = useState<SkillEntry[]>([])
-  const [editing, setEditing] = useState<SkillEntry | null>(null)
   const [err, setErr] = useState('')
 
   const loadAll = async () => {
     try {
-      const [c, s] = await Promise.all([
-        agentConfigOp<AgentCfgState>({ op: 'get' }),
-        skillOp<{ skills: SkillEntry[] }>({ op: 'list' }),
-      ])
-      setCfg(c)
-      setSkills(s.skills || [])
+      const nextCfg = await agentConfigOp<AgentCfgState>({ op: 'get' })
+      setCfg(nextCfg)
     } catch (e) {
       setErr(e instanceof Error ? e.message : '读取 Agent 配置失败')
     }
@@ -727,28 +738,6 @@ function AgentSettings() {
       toast('已更新 Agent 配置')
     } catch (e) {
       setErr(e instanceof Error ? e.message : '保存失败')
-    }
-  }
-
-  const saveSkill = async () => {
-    if (!editing || !editing.id.trim()) return
-    try {
-      const res = await skillOp<{ skills: SkillEntry[] }>({ op: 'save', ...editing })
-      setSkills(res.skills || [])
-      setEditing(null)
-      toast('技能已保存')
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '保存技能失败')
-    }
-  }
-
-  const deleteSkill = async (id: string) => {
-    try {
-      const res = await skillOp<{ skills: SkillEntry[] }>({ op: 'delete', id })
-      setSkills(res.skills || [])
-      toast('已删除技能')
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '删除技能失败')
     }
   }
 
@@ -844,86 +833,13 @@ function AgentSettings() {
 
       <section className="pref-section">
         <div className="spread">
-          <h3>自定义 Skills (SKILL.md)</h3>
-          <button
-            className="subtle small"
-            onClick={() =>
-              setEditing({
-                id: '',
-                name: '',
-                description: '',
-                enabled: true,
-                body: '# 工作流程\n\n1. 先收集事实。\n2. 核对结果并输出结构化总结。',
-                readonly: false,
-              })
-            }
-          >
-            新建技能
-          </button>
-        </div>
-        {editing && (
-          <div className="skill-card skill-editor">
-            <Field name="技能 ID（英文/数字/连字符）">
-              <input
-                value={editing.id}
-                onChange={(e) => setEditing({ ...editing, id: e.target.value })}
-                placeholder="code-review"
-              />
-            </Field>
-            <Field name="名称">
-              <input
-                value={editing.name}
-                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                placeholder="代码审查流程"
-              />
-            </Field>
-            <Field name="简介（注入系统提示词供模型按需加载）">
-              <input
-                value={editing.description}
-                onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                placeholder="审查 diff 中的潜在风险与边界条件"
-              />
-            </Field>
-            <Field name="技能正文 (Markdown)">
-              <textarea
-                value={editing.body}
-                onChange={(e) => setEditing({ ...editing, body: e.target.value })}
-              />
-            </Field>
-            <div className="row-buttons">
-              <button className="primary small" onClick={() => void saveSkill()}>
-                保存技能
-              </button>
-              <button className="bare small" onClick={() => setEditing(null)}>
-                取消
-              </button>
-            </div>
+          <div>
+            <h3>技能中心 (SKILL.md)</h3>
+            <p className="subtext">在左侧「技能中心」统一查看、启停、安装、修改、创建与卸载全部技能。</p>
           </div>
-        )}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {skills.map((s) => (
-            <div className="skill-card" key={s.id}>
-              <div className="spread">
-                <strong>
-                  {s.name} <small style={{ color: 'var(--muted)' }}>({s.id})</small>
-                </strong>
-                <div className="row-buttons">
-                  <Badge tone={s.enabled ? 'green' : 'gray'}>{s.enabled ? '启用' : '停用'}</Badge>
-                  {!s.readonly && (
-                    <>
-                      <button className="bare small" onClick={() => setEditing(s)}>
-                        编辑
-                      </button>
-                      <button className="bare small" onClick={() => void deleteSkill(s.id)}>
-                        删除
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-              <small style={{ color: 'var(--muted)' }}>{s.description || '无简介'}</small>
-            </div>
-          ))}
+          <button className="subtle small" onClick={() => c.settings('skills')}>
+            前往技能中心
+          </button>
         </div>
         {err && <div className="error">{err}</div>}
       </section>
@@ -1415,6 +1331,12 @@ function PersonalSettings() {
   const c = useApp()
   const { w, toast, profile, prefs, updatePrefs } = c
   const [name, setName] = useState(profile.nickname)
+  const [theme, setTheme] = useState(loadTheme)
+  useEffect(() => subscribeTheme(setTheme), [])
+  const [thinkingView, setThinkingView] = useState<ThinkingViewPref>(loadThinkingView)
+  useEffect(() => subscribeThinkingView(setThinkingView), [])
+  const [pausePolicy, setPausePolicy] = useState<PausePolicy>(loadPausePolicy)
+  useEffect(() => subscribePausePolicy(setPausePolicy), [])
   const [testingNotify, setTestingNotify] = useState(false)
   const [permission, setPermission] = useState(
     'Notification' in window ? Notification.permission : 'unsupported',
@@ -1470,6 +1392,126 @@ function PersonalSettings() {
             保存
           </button>
         </form>
+      </section>
+      <section className="pref-section">
+        <h3>外观与字体</h3>
+        <div className="pref-theme-bar">
+          <div className="pref-seed-row" role="group" aria-label="色彩主题">
+            {M3_SEEDS.map((s) => {
+              const active = theme.seed === s.id
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={'pref-seed-btn' + (active ? ' active' : '')}
+                  title={s.name}
+                  aria-label={s.name}
+                  aria-pressed={active}
+                  onClick={() => applyTheme(s.id as M3Seed, theme.mode, theme.font)}
+                >
+                  <span
+                    className="pref-seed-dot"
+                    style={{
+                      background: `linear-gradient(135deg, ${s.primary} 0%, ${s.primary} 56%, ${s.tertiary} 100%)`,
+                    }}
+                  >
+                    {active && <Check size={12} strokeWidth={2.6} />}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="pref-mode-switch" role="group" aria-label="外观模式">
+            {(
+              [
+                ['light', '浅色'],
+                ['dark', '深色'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className={theme.mode === mode ? 'active' : ''}
+                aria-pressed={theme.mode === mode}
+                onClick={() => applyTheme(theme.seed, mode as M3Mode, theme.font)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="font-preset-grid" role="group" aria-label="界面字体预设">
+          {UI_FONT_PRESETS.map((f) => {
+            const active = theme.font === f.id
+            return (
+              <button
+                key={f.id}
+                type="button"
+                className={'font-preset-card' + (active ? ' active' : '')}
+                aria-pressed={active}
+                onClick={() => applyTheme(theme.seed, theme.mode, f.id as UIFontPreset)}
+              >
+                <div className="font-preset-head">
+                  <strong>{f.name}</strong>
+                  {active && <Check size={14} strokeWidth={2.4} />}
+                </div>
+                <span className="font-preset-sample" style={{ fontFamily: f.stack }}>
+                  {f.sample}
+                </span>
+                <small>{f.desc}</small>
+              </button>
+            )
+          })}
+        </div>
+        <p className="subtext">
+          Python / Shell 指令与 Markdown 代码块自动使用 Cascadia Code / Consolas 等宽字体并自动换行。
+        </p>
+        <RowOption
+          label="思考过程默认视图"
+          desc="自动推荐模式会在调用工具时使用流程图，纯推理分析时使用思维导图；单条消息内仍可随时切换。"
+        >
+          <select
+            aria-label="思考过程默认视图"
+            value={thinkingView}
+            onChange={(e) => setThinkingView(saveThinkingView(e.target.value as ThinkingViewPref))}
+          >
+            <option value="auto">自动推荐（推荐）</option>
+            <option value="flow">流程图</option>
+            <option value="mindmap">思维导图</option>
+            <option value="text">原始文本</option>
+          </select>
+        </RowOption>
+        <RowOption
+          label="关键决策点自动暂停"
+          desc="在首次写入/修改文件、执行系统命令或出现工具异常时自动暂停，等待你的反馈后再决定继续、重启或放弃。"
+        >
+          <select
+            aria-label="关键决策点自动暂停"
+            value={pausePolicy.mode}
+            onChange={(e) => setPausePolicy(savePausePolicy({ mode: e.target.value as AutoPauseMode }))}
+          >
+            <option value="key_decisions">关键决策点自动暂停（推荐）</option>
+            <option value="every_step">每步自动暂停</option>
+            <option value="manual">仅手动暂停</option>
+          </select>
+        </RowOption>
+        {pausePolicy.mode === 'key_decisions' && (
+          <RowOption
+            label="长程阶段检查点"
+            desc="连续调用多次工具后自动停顿一次，方便检查进度并及时纠偏。"
+          >
+            <select
+              aria-label="长程阶段检查点"
+              value={String(pausePolicy.milestoneSteps)}
+              onChange={(e) => setPausePolicy(savePausePolicy({ milestoneSteps: Number(e.target.value) }))}
+            >
+              <option value="4">每 4 次工具</option>
+              <option value="6">每 6 次工具</option>
+              <option value="10">每 10 次工具</option>
+              <option value="0">关闭阶段检查点</option>
+            </select>
+          </RowOption>
+        )}
       </section>
       <section className="pref-section">
         <h3>消息发送方式</h3>
@@ -2910,6 +2952,7 @@ export function Settings({ initial }: { initial: SettingsTab }) {
   const tabs = [
     ['model', '连接模型', KeyRound],
     ['agent', 'Agent 能力', Zap],
+    ['skills', '技能中心', Sparkles],
     ['connections', '接入', Plug],
     ['company', '我的团队', UsersRound],
     ['usage', '用量', Activity],
@@ -2921,7 +2964,12 @@ export function Settings({ initial }: { initial: SettingsTab }) {
     ['data', '数据管理', Database],
   ] as const
   return (
-    <Dialog className="settings-dialog" title="设置" icon={Settings2} close={() => c.setModal(null)}>
+    <Dialog
+      className={'settings-dialog' + (tab === 'skills' ? ' settings-dialog-wide' : '')}
+      title="设置"
+      icon={Settings2}
+      close={() => c.setModal(null)}
+    >
       <div className="settings-grid">
         <nav>
           {tabs.map(([k, label, I]) => (
@@ -2942,6 +2990,8 @@ export function Settings({ initial }: { initial: SettingsTab }) {
           <ModelSettings />
         ) : tab === 'agent' ? (
           <AgentSettings />
+        ) : tab === 'skills' ? (
+          <SkillsCenter embedded />
         ) : tab === 'connections' ? (
           <Connections initial={c.modal?.type === 'settings' ? c.modal.service : undefined} />
         ) : tab === 'usage' ? (

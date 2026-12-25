@@ -4,6 +4,9 @@ import {
   suggestionSchema,
   type AgentTrace,
   type ApprovalRequest,
+  type Message,
+  type PauseDecision,
+  type PauseRequest,
   type Stored,
   type Edit,
   type Status,
@@ -111,10 +114,14 @@ export type VoiceControlEvent = {
 }
 export type StreamHandlers = {
   onText: (s: string) => void
-  onThinking?: (s: string) => void
+  onThinking?: (s: string, step?: number) => void
   onToolCall?: (t: AgentTrace) => void
   onToolResult?: (t: AgentTrace) => void
   onApproval?: (a: ApprovalRequest) => void
+  onRun?: (info: { sessionId: string }) => void
+  onPause?: (p: PauseRequest) => void
+  onPauseResolved?: (info: { decision: PauseDecision; feedback?: string }) => void
+  onDoneControl?: (info: { controlAction?: string; controlFeedback?: string }) => void
   onUsage?: (u: ContextUsageEvent) => void
   onVoiceControl?: (evt: VoiceControlEvent) => void
   onThreadCreated?: (t: {
@@ -132,6 +139,20 @@ export const resolveApproval = (
   decision: 'approve' | 'approve_session' | 'reject',
   note = '',
 ) => call<{ ok: boolean }>('agent/approval', { id, decision, note })
+export const requestPause = (sessionId: string, reason = '用户主动暂停') =>
+  call<{ ok: boolean; active: boolean }>('agent/pause', { sessionId, reason })
+export const resumePause = (id: string, decision: PauseDecision, feedback = '') =>
+  call<{ ok: boolean }>('agent/pause/resume', { id, decision, feedback })
+export const rollbackFileOp = (snapshotId: string) =>
+  agentCommand<{ ok: boolean; snapshotId: string; path: string; name: string; rolledBack: boolean; existed: boolean }>({
+    action: 'rollback_file',
+    fileOp: { snapshotId },
+  })
+export const redoFileOp = (snapshotId: string) =>
+  agentCommand<{ ok: boolean; snapshotId: string; path: string; name: string; rolledBack: boolean; existed: boolean }>({
+    action: 'redo_file',
+    fileOp: { snapshotId },
+  })
 export const providerOp = <T>(op: Record<string, unknown>) =>
   agentCommand<T>({ action: 'providers', providerOp: op })
 export const agentConfigOp = <T>(op: Record<string, unknown>) =>
@@ -152,10 +173,165 @@ export const archiveOp = <T>(op: Record<string, unknown>) =>
   agentCommand<T>({ action: 'archive_delete', archiveOp: op })
 export const codegraphOp = <T>(op: Record<string, unknown>) =>
   agentCommand<T>({ action: 'codegraph', codegraphOp: op })
+export type WorkspaceFileResult = {
+  ok: boolean
+  path: string
+  name: string
+  ext: string
+  size: number
+  lines: number
+  modifiedAt: number
+  content: string
+  truncated: boolean
+  isBinary?: boolean
+  previewUrl?: string
+  previewKind?: string
+}
+export const workspaceFileOp = (path: string) =>
+  agentCommand<WorkspaceFileResult>({ action: 'workspace_file', fileOp: { path } })
+export const revealFileOp = (path: string) =>
+  agentCommand<{ ok: boolean }>({ action: 'reveal_file', fileOp: { path } })
+export const openFileOp = (path: string) =>
+  agentCommand<{ ok: boolean }>({ action: 'open_file', fileOp: { path } })
+export function withAuthQuery(url: string): string {
+  if (!url || !auth) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}token=${encodeURIComponent(auth)}`
+}
 export function liveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const base = `${proto}//${location.host}/ws/live`
   return auth ? `${base}?token=${encodeURIComponent(auth)}` : base
+}
+
+export type DiscussionLiveDraft = {
+  member: string
+  name?: string
+  avatar?: string
+  phase: 'opinion' | 'response' | 'summary' | 'report'
+  text: string
+  turn?: number
+  limit?: number
+}
+export type DiscussionStreamEvent =
+  | { type: 'snapshot'; record: Stored; draft?: DiscussionLiveDraft | null; threadRecords?: Stored[] }
+  | {
+      type: 'speaker_start'
+      member: string
+      name?: string
+      avatar?: string
+      phase: 'opinion' | 'response' | 'summary' | 'report'
+      turn?: number
+      limit?: number
+    }
+  | {
+      type: 'delta'
+      member: string
+      phase: 'opinion' | 'response' | 'summary' | 'report'
+      text: string
+    }
+  | { type: 'post_done'; record: Stored }
+  | { type: 'task_update'; record: Stored; threadRecords?: Stored[] }
+  | { type: 'done'; record: Stored; threadRecords?: Stored[] }
+  | { type: 'error'; error: string }
+  | { type: 'ping' }
+
+export type ThreadLiveState = {
+  scope: string
+  threadId: string
+  groupId: string
+  roundId: string
+  taskId: string
+  turnId: string
+  taskTitle: string
+  groupName: string
+  questionId: string
+  msg: Message
+  activeThinkingStep: number | null
+  status: string
+  pendingApproval: ApprovalRequest | null
+}
+
+export type ThreadLiveEvent =
+  | { type: 'snapshot'; active: boolean; state?: ThreadLiveState | null; records?: Stored[] }
+  | { type: 'thinking'; text: string; step?: number }
+  | { type: 'text'; text: string }
+  | { type: 'tool_call'; trace: AgentTrace }
+  | { type: 'tool_result'; trace: AgentTrace }
+  | { type: 'approval'; approval: ApprovalRequest }
+  | { type: 'done'; status?: string; records?: Stored[] }
+  | { type: 'error'; error: string }
+  | { type: 'ping' }
+
+export async function streamThreadLive(
+  threadId: string,
+  signal: AbortSignal,
+  onEvent: (ev: ThreadLiveEvent) => void,
+): Promise<void> {
+  const headers = tabKey ? { 'X-LLM-Key': tabKey } : undefined
+  const res = await request(
+    'agent/command',
+    { action: 'thread-live-stream', threadId },
+    { signal, stream: true, headers },
+  )
+  if (!res.body || !res.headers.get('Content-Type')?.startsWith('application/x-ndjson'))
+    throw new Error('实时会话流格式不正确，请检查连接。')
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += value
+      const lines = buf.split('\n')
+      buf = lines.pop() ?? ''
+      if (buf.length > 4000000) throw new Error('实时会话流数据过长，请重试。')
+      for (const l of lines) {
+        if (!l.trim()) continue
+        const obj = JSON.parse(l) as ThreadLiveEvent
+        if (obj.type === 'error') throw new Error(obj.error || '实时会话流出错')
+        onEvent(obj)
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+
+export async function streamDiscussion(
+  group: string,
+  round: string,
+  signal: AbortSignal,
+  onEvent: (ev: DiscussionStreamEvent) => void,
+): Promise<void> {
+  const headers = tabKey ? { 'X-LLM-Key': tabKey } : undefined
+  const res = await request(
+    'agent/command',
+    { action: 'discussion-stream', discussion: { group, round } },
+    { signal, stream: true, headers },
+  )
+  if (!res.body || !res.headers.get('Content-Type')?.startsWith('application/x-ndjson'))
+    throw new Error('群聊流格式不正确，请检查连接。')
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += value
+      const lines = buf.split('\n')
+      buf = lines.pop() ?? ''
+      if (buf.length > 2000000) throw new Error('群聊流数据过长，请重试。')
+      for (const l of lines) {
+        if (!l.trim()) continue
+        const obj = JSON.parse(l) as DiscussionStreamEvent
+        if (obj.type === 'error') throw new Error(obj.error || '群聊流出错')
+        onEvent(obj)
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
 }
 
 export async function streamReply(
@@ -181,19 +357,28 @@ export async function streamReply(
         if (!l.trim()) continue
         const obj = JSON.parse(l)
         if (typeof obj.error === 'string') throw new Error(obj.error)
-        if (typeof obj.thinking === 'string') cb.onThinking?.(obj.thinking)
+        if (typeof obj.thinking === 'string')
+          cb.onThinking?.(obj.thinking, typeof obj.step === 'number' ? obj.step : undefined)
         if (obj.tool_call) cb.onToolCall?.(obj.tool_call as AgentTrace)
         if (obj.tool_result) cb.onToolResult?.(obj.tool_result as AgentTrace)
+        if (obj.run) cb.onRun?.(obj.run as { sessionId: string })
+        if (obj.pause) cb.onPause?.(obj.pause as PauseRequest)
+        if (obj.pauseResolved) cb.onPauseResolved?.(obj.pauseResolved as { decision: PauseDecision; feedback?: string })
         if (obj.approval) cb.onApproval?.(obj.approval as ApprovalRequest)
         if (obj.usage) cb.onUsage?.(obj.usage as ContextUsageEvent)
         if (obj.voiceControl) cb.onVoiceControl?.(obj.voiceControl as VoiceControlEvent)
         if (obj.threadCreated) cb.onThreadCreated?.(obj.threadCreated)
         if (typeof obj.text === 'string') cb.onText(obj.text)
-        if (obj.done)
+        if (obj.done) {
+          cb.onDoneControl?.({
+            controlAction: typeof obj.controlAction === 'string' ? obj.controlAction : undefined,
+            controlFeedback: typeof obj.controlFeedback === 'string' ? obj.controlFeedback : undefined,
+          })
           return z
             .array(suggestionSchema)
             .max(20)
             .parse(obj.suggestions ?? [])
+        }
       }
     }
     throw new Error('连接中断，已保留收到的内容。')
@@ -201,6 +386,30 @@ export async function streamReply(
     await reader.cancel().catch(() => {})
   }
 }
+
+export type UpdateCheckResult = {
+  ok: boolean
+  status: 'up_to_date' | 'ahead' | 'update_available' | 'error'
+  hasUpdate: boolean
+  currentVersion: string
+  latestVersion?: string
+  source?: 'release' | 'commit'
+  branch?: string
+  localCommit?: string
+  localDate?: string
+  remoteCommit?: string
+  remoteDate?: string
+  releaseName?: string
+  releaseNotes?: string
+  publishedAt?: string
+  releaseUrl?: string
+  repo?: string
+  repoUrl?: string
+  isGitRepo?: boolean
+  message?: string
+  error?: string
+}
+export const checkForUpdates = () => call<UpdateCheckResult>('system/update-check')
 
 export type Delta = { items: Stored[]; cursor: number; reset?: boolean; more?: boolean }
 export const fetchState = (after: number) =>

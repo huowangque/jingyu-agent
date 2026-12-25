@@ -6,19 +6,23 @@ import asyncio
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
+import re
 import subprocess
 import sys
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
+import httpx
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
 from .agent import AgentRuntime
-from .approval import ApprovalHub
+from .approval import ApprovalHub, FileRollbackManager, PauseHub
 from .config import ConfigManager
 from .discussion import DiscussionManager
 from .extras import ExtrasService
@@ -40,6 +44,7 @@ from .store import (
 from .tools.browser_tool import BrowserManager
 from .tools.codegraph import CodeGraphManager
 from .tools.desktop_runtime import DesktopManager
+from .tools.filesystem import _read_docx_markdown, _read_text_file, resolve_authorized_path, resolve_authorized_with_root
 from .tools.mcp_manager import MCPManager
 from .tools.rag import RAGManager
 from .tools.skills import SkillManager
@@ -49,6 +54,60 @@ from .voice import HostMicRecorder, LiveVoiceSession, VoiceConfigManager, pcm16_
 
 def _device_key(device_id: str) -> str:
     return hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:24]
+
+
+PREVIEW_KIND_BY_EXT: dict[str, str] = {
+    ".html": "html",
+    ".htm": "html",
+    ".svg": "svg",
+    ".png": "image",
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".gif": "image",
+    ".webp": "image",
+    ".bmp": "image",
+    ".ico": "image",
+    ".pdf": "pdf",
+    ".mp4": "video",
+    ".webm": "video",
+    ".mov": "video",
+    ".mp3": "audio",
+    ".wav": "audio",
+    ".ogg": "audio",
+    ".m4a": "audio",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".csv": "csv",
+    ".tsv": "csv",
+    ".json": "json",
+    ".docx": "docx",
+}
+
+BINARY_PREVIEW_KINDS = frozenset({"image", "pdf", "video", "audio"})
+BLOCKED_OPEN_EXTS = frozenset(
+    {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".scr", ".com", ".sh", ".hta", ".reg"}
+)
+PREVIEW_MIME_OVERRIDES: dict[str, str] = {
+    ".html": "text/html; charset=utf-8",
+    ".htm": "text/html; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".webp": "image/webp",
+    ".pdf": "application/pdf",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+}
+VIEW_COOKIE_NAME = "oc_view_token"
+VIEW_ROUTE_PREFIX = "/api/workspace/view/"
+
+
+def _preview_kind_for(ext: str) -> str:
+    return PREVIEW_KIND_BY_EXT.get(ext.lower(), "text")
 
 
 def create_app(
@@ -69,6 +128,8 @@ def create_app(
     config_mgr = ConfigManager(store, project_root)
     llm = LLMClient()
     approvals = ApprovalHub()
+    pauses = PauseHub()
+    rollbacks = FileRollbackManager()
     skills = SkillManager(data_dir, project_root)
     mcp = MCPManager(store, project_root)
     ssh = SSHManager(store)
@@ -93,6 +154,8 @@ def create_app(
         codegraph=codegraph,
         plugins=plugins,
         voice_cfg=voice_cfg,
+        pauses=pauses,
+        rollbacks=rollbacks,
     )
     jobs = JobManager(store, runtime)
     discussions = DiscussionManager(store, runtime)
@@ -118,6 +181,8 @@ def create_app(
     app.state.store = store
     app.state.config_mgr = config_mgr
     app.state.approvals = approvals
+    app.state.pauses = pauses
+    app.state.rollbacks = rollbacks
     app.state.runtime = runtime
     app.state.jobs = jobs
     app.state.send_notification = lambda title, body, silent=False: send_os_notification(
@@ -139,6 +204,8 @@ def create_app(
     app.state.plugins = plugins
     app.state.token = token
     app.state.no_auth = no_auth
+    app.state.update_http_transport = None
+    app.state.skill_http_transport = None
 
     def build_status() -> dict[str, Any]:
         prov, model = config_mgr.resolve_llm()
@@ -168,6 +235,7 @@ def create_app(
             "activeContextSource": ctx_source,
             "providerContexts": provider_contexts,
             "framework": "langgraph",
+            "activeTaskThreads": discussions.list_active_task_threads(),
         }
 
     def err(status: int, message: str) -> JSONResponse:
@@ -176,23 +244,68 @@ def create_app(
     def _authorized(request: Request) -> bool:
         if no_auth:
             return True
-        got = request.headers.get("authorization", "")
-        want = f"Bearer {token}"
-        return hmac.compare_digest(got.encode("utf-8"), want.encode("utf-8"))
+        want = f"Bearer {token}".encode("utf-8")
+        got = request.headers.get("authorization", "").encode("utf-8")
+        return hmac.compare_digest(got, want)
+
+    def _authorized_preview(request: Request) -> tuple[bool, bool]:
+        """Authorize scoped read-only preview requests via header, query token, or scoped cookie."""
+        if no_auth:
+            return True, False
+        if _authorized(request):
+            return True, False
+        q_tok = request.query_params.get("token", "")
+        if q_tok and hmac.compare_digest(q_tok.encode("utf-8"), token.encode("utf-8")):
+            return True, True
+        c_tok = request.cookies.get(VIEW_COOKIE_NAME, "")
+        if c_tok and hmac.compare_digest(c_tok.encode("utf-8"), token.encode("utf-8")):
+            return True, False
+        return False, False
 
     @app.middleware("http")
     async def security_and_auth(request: Request, call_next: Any) -> Response:
         path = request.url.path
+        set_view_cookie = False
         if path.startswith("/api/") and path != "/api/bootstrap":
-            if not _authorized(request):
-                return err(401, "请输入有效的访问令牌登录")
             if request.headers.get("sec-fetch-site") == "cross-site":
                 return err(403, "拒绝跨站请求")
+            if path.startswith(VIEW_ROUTE_PREFIX) and request.method in ("GET", "HEAD"):
+                ok, set_view_cookie = _authorized_preview(request)
+                if not ok:
+                    return err(401, "请输入有效的访问令牌登录")
+            elif not _authorized(request):
+                return err(401, "请输入有效的访问令牌登录")
         response: Response = await call_next(request)
+        if set_view_cookie and not no_auth:
+            response.set_cookie(
+                key=VIEW_COOKIE_NAME,
+                value=token,
+                path="/api/workspace/view",
+                httponly=True,
+                samesite="strict",
+            )
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         return response
+
+    @app.get("/api/workspace/view/{workdir_idx:int}/{rel_path:path}")
+    async def view_workspace_file(workdir_idx: int, rel_path: str) -> Response:
+        workdirs = config_mgr.get_agent_config().workdirs
+        if workdir_idx < 0 or workdir_idx >= len(workdirs):
+            return err(403, "未授权的工作目录索引")
+        root = Path(workdirs[workdir_idx]).expanduser().resolve()
+        try:
+            target = (root / rel_path).resolve()
+            target.relative_to(root)
+        except (ValueError, OSError):
+            return err(403, "禁止访问工作目录之外的文件")
+        if not target.exists() or not target.is_file():
+            return err(404, f"文件不存在：{target.name}")
+        ext = target.suffix.lower()
+        mime = PREVIEW_MIME_OVERRIDES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        headers = {"Content-Disposition": "inline"}
+        return FileResponse(str(target), media_type=mime, headers=headers)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
@@ -201,6 +314,170 @@ def create_app(
     @app.get("/api/bootstrap")
     async def bootstrap() -> dict[str, Any]:
         return {"mode": mode, "version": VERSION, "noAuth": no_auth}
+
+    def _parse_semver(raw: str) -> tuple[int, ...]:
+        nums = [int(x) for x in re.findall(r"\d+", str(raw or ""))[:4]]
+        return tuple(nums) if nums else (0,)
+
+    def _parse_github_repo(remote_url: str) -> str:
+        m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", str(remote_url or "").strip())
+        return m.group(1) if m else "huowangque/jingyu-agent"
+
+    def _run_git(args: list[str]) -> str:
+        try:
+            res = subprocess.run(
+                ["git", *args],
+                cwd=str(project_root),
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                encoding="utf-8",
+                errors="replace",
+            )
+            return res.stdout.strip() if res.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    def _git_is_ancestor(ancestor: str, head: str = "HEAD") -> bool:
+        if not ancestor:
+            return False
+        try:
+            res = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", ancestor, head],
+                cwd=str(project_root),
+                capture_output=True,
+                timeout=3.0,
+            )
+            return res.returncode == 0
+        except Exception:
+            return False
+
+    @app.get("/api/system/update-check")
+    async def system_update_check() -> JSONResponse:
+        branch = _run_git(["rev-parse", "--abbrev-ref", "HEAD"]) or "main"
+        local_full = _run_git(["rev-parse", "HEAD"])
+        local_short = local_full[:7] if local_full else ""
+        local_date = _run_git(["log", "-1", "--format=%cs"])
+        remote_url = _run_git(["remote", "get-url", "origin"])
+        repo = _parse_github_repo(remote_url)
+        repo_web_url = f"https://github.com/{repo}"
+        base_info: dict[str, Any] = {
+            "currentVersion": VERSION,
+            "branch": branch,
+            "localCommit": local_short,
+            "localDate": local_date,
+            "repo": repo,
+            "repoUrl": repo_web_url,
+            "isGitRepo": bool(local_full),
+        }
+        headers = {
+            "User-Agent": f"OmniCore-Agent/{VERSION}",
+            "Accept": "application/vnd.github+json",
+        }
+        transport = getattr(app.state, "update_http_transport", None)
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(8.0, connect=5.0),
+                follow_redirects=True,
+                transport=transport,
+            ) as client:
+                rel = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers)
+                if rel.status_code == 200:
+                    data = rel.json()
+                    tag = str(data.get("tag_name") or "").strip()
+                    latest_ver = tag.lstrip("vV") or VERSION
+                    has_update = _parse_semver(latest_ver) > _parse_semver(VERSION)
+                    body = str(data.get("body") or "").strip()
+                    return JSONResponse(
+                        {
+                            **base_info,
+                            "ok": True,
+                            "source": "release",
+                            "status": "update_available" if has_update else "up_to_date",
+                            "hasUpdate": has_update,
+                            "latestVersion": latest_ver,
+                            "releaseName": str(data.get("name") or tag or latest_ver),
+                            "releaseNotes": body[:320],
+                            "publishedAt": str(data.get("published_at") or "")[:10],
+                            "releaseUrl": str(data.get("html_url") or repo_web_url),
+                            "message": f"发现新版本 v{latest_ver}" if has_update else f"当前已是最新版本 (v{VERSION})",
+                        }
+                    )
+                if rel.status_code == 404:
+                    cm = await client.get(
+                        f"https://api.github.com/repos/{repo}/commits/{quote(branch, safe='')}",
+                        headers=headers,
+                    )
+                    if cm.status_code == 200:
+                        cdata = cm.json()
+                        remote_sha = str(cdata.get("sha") or "")
+                        remote_short = remote_sha[:7]
+                        commit_meta = cdata.get("commit") if isinstance(cdata.get("commit"), dict) else {}
+                        remote_msg = str(commit_meta.get("message") or "").splitlines()[0][:140]
+                        committer = commit_meta.get("committer") if isinstance(commit_meta.get("committer"), dict) else {}
+                        remote_date = str(committer.get("date") or "")[:10]
+                        html_url = str(cdata.get("html_url") or repo_web_url)
+                        if local_full and remote_sha == local_full:
+                            st, has_up, msg = "up_to_date", False, "当前已是最新提交"
+                        elif local_full and _git_is_ancestor(remote_sha, "HEAD"):
+                            st, has_up, msg = "ahead", False, "本地包含最新提交（领先远程分支）"
+                        elif remote_sha:
+                            st, has_up, msg = "update_available", True, f"远程仓库有新提交 ({remote_short})"
+                        else:
+                            st, has_up, msg = "up_to_date", False, f"当前版本 v{VERSION}"
+                        return JSONResponse(
+                            {
+                                **base_info,
+                                "ok": True,
+                                "source": "commit",
+                                "status": st,
+                                "hasUpdate": has_up,
+                                "latestVersion": VERSION,
+                                "remoteCommit": remote_short,
+                                "remoteDate": remote_date,
+                                "releaseNotes": remote_msg,
+                                "releaseUrl": html_url,
+                                "message": msg,
+                            }
+                        )
+                    return JSONResponse(
+                        {
+                            **base_info,
+                            "ok": False,
+                            "status": "error",
+                            "hasUpdate": False,
+                            "error": f"远端检查返回状态 {cm.status_code}，请稍后再试",
+                        }
+                    )
+                if rel.status_code == 403:
+                    return JSONResponse(
+                        {
+                            **base_info,
+                            "ok": False,
+                            "status": "error",
+                            "hasUpdate": False,
+                            "error": "GitHub API 访问频次受限，请稍后再试",
+                        }
+                    )
+                return JSONResponse(
+                    {
+                        **base_info,
+                        "ok": False,
+                        "status": "error",
+                        "hasUpdate": False,
+                        "error": f"检查更新失败 (HTTP {rel.status_code})",
+                    }
+                )
+        except Exception as exc:
+            return JSONResponse(
+                {
+                    **base_info,
+                    "ok": False,
+                    "status": "error",
+                    "hasUpdate": False,
+                    "error": f"无法连接更新源，请检查网络或代理（{type(exc).__name__}）",
+                }
+            )
 
     @app.get("/api/state")
     async def get_state(after: int = 0) -> JSONResponse:
@@ -332,8 +609,33 @@ def create_app(
                 if not task.done():
                     cancelled = True
                     task.cancel()
+                pauses.cancel_session(session_id)
 
         return StreamingResponse(ndjson_gen(), media_type="application/x-ndjson; charset=utf-8")
+
+    @app.post("/api/agent/pause")
+    async def request_pause(request: Request) -> JSONResponse:
+        body = await request.json()
+        sid = str(body.get("sessionId") or "").strip()
+        reason = str(body.get("reason") or "用户主动暂停").strip()
+        if not sid:
+            return err(400, "缺少 sessionId")
+        active = pauses.request_pause(sid, reason)
+        return JSONResponse({"ok": True, "active": active})
+
+    @app.post("/api/agent/pause/resume")
+    async def resume_pause(request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+            pid = str(body.get("id") or "").strip()
+            decision = str(body.get("decision") or "").strip()
+            feedback = str(body.get("feedback") or "")
+            ok = pauses.resolve(pid, decision, feedback)
+            if not ok:
+                return err(404, "暂停请求已过期或已处理")
+            return JSONResponse({"ok": True})
+        except ValueError as exc:
+            return err(400, str(exc))
 
     @app.post("/api/agent/approval")
     async def submit_approval(request: Request) -> JSONResponse:
@@ -385,7 +687,7 @@ def create_app(
                     return JSONResponse(await llm.test_provider(cfg, str(op.get("model") or cfg.default_model)))
                 return err(400, "未知的服务商操作")
 
-            # Agent runtime config (workdirs, maxSteps, shell/python toggles, search engine)
+            # Agent runtime config (workdirs, shell/python toggles, search engine)
             if action == "agent_config":
                 op = dict(cmd.get("configOp") or {})
                 if op.get("op") == "update":
@@ -395,11 +697,22 @@ def create_app(
                 return JSONResponse(cfg.to_dict(include_secret=False))
 
             # Custom SKILL.md management
+            # Skills CRUD, toggle, templates, and installation
             if action == "skills":
                 op = dict(cmd.get("skillOp") or {})
                 kind = str(op.get("op") or "list")
+
+                def _skills_payload(extra: dict[str, Any] | None = None) -> JSONResponse:
+                    payload = {
+                        "skills": [s.to_public(include_body=True) for s in skills.list_skills()],
+                        "templates": skills.list_templates(),
+                    }
+                    if extra:
+                        payload.update(extra)
+                    return JSONResponse(payload)
+
                 if kind == "list":
-                    return JSONResponse({"skills": [s.to_public(include_body=True) for s in skills.list_skills()]})
+                    return _skills_payload()
                 if kind == "get":
                     sk = skills.get_skill(str(op.get("id") or ""))
                     if not sk:
@@ -413,10 +726,38 @@ def create_app(
                         str(op.get("body") or ""),
                         bool(op.get("enabled", True)),
                     )
-                    return JSONResponse({"skill": sk.to_public(include_body=True), "skills": [s.to_public(include_body=True) for s in skills.list_skills()]})
+                    return _skills_payload({"skill": sk.to_public(include_body=True)})
+                if kind == "toggle":
+                    sk = skills.toggle_skill(str(op.get("id") or ""), bool(op.get("enabled", True)))
+                    return _skills_payload({"skill": sk.to_public(include_body=True)})
+                if kind == "install":
+                    mode_inst = str(op.get("mode") or "template")
+                    if mode_inst == "template":
+                        sk = skills.install_from_template(str(op.get("templateId") or op.get("id") or ""))
+                    elif mode_inst == "raw":
+                        sk = skills.install_from_raw(
+                            str(op.get("raw") or ""),
+                            skill_id=str(op.get("id") or ""),
+                            filename=str(op.get("filename") or ""),
+                        )
+                    elif mode_inst == "zip":
+                        sk = skills.install_from_zip_base64(
+                            str(op.get("zipBase64") or ""),
+                            skill_id=str(op.get("id") or ""),
+                            filename=str(op.get("filename") or "skill.zip"),
+                        )
+                    elif mode_inst == "url":
+                        sk = await skills.install_from_url(
+                            str(op.get("url") or ""),
+                            skill_id=str(op.get("id") or ""),
+                            transport=getattr(app.state, "skill_http_transport", None),
+                        )
+                    else:
+                        return err(400, "未知的技能安装方式")
+                    return _skills_payload({"skill": sk.to_public(include_body=True)})
                 if kind == "delete":
-                    skills.delete_skill(str(op.get("id") or ""))
-                    return JSONResponse({"ok": True, "skills": [s.to_public(include_body=True) for s in skills.list_skills()]})
+                    removed = skills.delete_skill(str(op.get("id") or ""))
+                    return _skills_payload({"ok": True, "removed": removed})
                 return err(400, "未知的技能操作")
 
             # Local hybrid RAG knowledge base management
@@ -643,8 +984,29 @@ def create_app(
 
                 return StreamingResponse(live_stream(), media_type="application/x-ndjson")
 
+            if action == "thread-live-stream":
+                return StreamingResponse(
+                    discussions.stream_task_thread(str(cmd.get("threadId") or "")),
+                    media_type="application/x-ndjson",
+                )
+
             if cmd.get("discussion"):
-                return JSONResponse(await discussions.handle(action, cmd["discussion"]))
+                if action == "discussion-stream":
+                    disc = dict(cmd["discussion"] or {})
+                    return StreamingResponse(
+                        discussions.stream_round(
+                            str(disc.get("group") or ""),
+                            str(disc.get("round") or ""),
+                        ),
+                        media_type="application/x-ndjson",
+                    )
+                return JSONResponse(
+                    await discussions.handle(
+                        action,
+                        cmd["discussion"],
+                        session_key=request.headers.get("X-LLM-Key", ""),
+                    )
+                )
 
             if action == "archive_delete":
                 op = dict(cmd.get("archiveOp") or {})
@@ -716,6 +1078,106 @@ def create_app(
                     return err(400, "不支持的归档删除目标")
                 except StaleError as exc:
                     return err(409, str(exc))
+
+            if action == "workspace_file":
+                raw_path = str((cmd.get("fileOp") or {}).get("path") or cmd.get("path") or "").strip()
+                target, wd_idx, rel_posix = resolve_authorized_with_root(
+                    raw_path, config_mgr.get_agent_config().workdirs
+                )
+                if not target.exists() or not target.is_file():
+                    return err(404, f"文件不存在：{target.name}")
+                ext = target.suffix.lower()
+                preview_kind = _preview_kind_for(ext)
+                preview_url = f"/api/workspace/view/{wd_idx}/{quote(rel_posix, safe='/')}"
+                st = target.stat()
+                if preview_kind in BINARY_PREVIEW_KINDS:
+                    return JSONResponse(
+                        {
+                            "ok": True,
+                            "path": str(target),
+                            "name": target.name,
+                            "ext": ext,
+                            "size": st.st_size,
+                            "lines": 0,
+                            "modifiedAt": int(st.st_mtime * 1000),
+                            "content": "",
+                            "truncated": False,
+                            "isBinary": True,
+                            "previewUrl": preview_url,
+                            "previewKind": preview_kind,
+                        }
+                    )
+                if ext == ".docx":
+                    text = await asyncio.to_thread(_read_docx_markdown, target)
+                else:
+                    text = await asyncio.to_thread(_read_text_file, target)
+                limit = 300_000
+                truncated = len(text) > limit
+                return JSONResponse(
+                    {
+                        "ok": True,
+                        "path": str(target),
+                        "name": target.name,
+                        "ext": ext,
+                        "size": st.st_size,
+                        "lines": len(text.splitlines()),
+                        "modifiedAt": int(st.st_mtime * 1000),
+                        "content": text[:limit],
+                        "truncated": truncated,
+                        "isBinary": False,
+                        "previewUrl": preview_url,
+                        "previewKind": preview_kind,
+                    }
+                )
+
+            if action == "open_file":
+                raw_path = str((cmd.get("fileOp") or {}).get("path") or cmd.get("path") or "").strip()
+                target = resolve_authorized_path(raw_path, config_mgr.get_agent_config().workdirs)
+                if not target.exists() or not target.is_file():
+                    return err(404, f"文件不存在：{target.name}")
+                if target.suffix.lower() in BLOCKED_OPEN_EXTS:
+                    return err(403, f"出于安全考虑，禁止直接运行可执行脚本：{target.name}")
+                if sys.platform == "win32":
+                    os.startfile(str(target))  # type: ignore[attr-defined]
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(target)])
+                else:
+                    subprocess.Popen(["xdg-open", str(target)])
+                return JSONResponse({"ok": True})
+
+            if action == "reveal_file":
+                raw_path = str((cmd.get("fileOp") or {}).get("path") or cmd.get("path") or "").strip()
+                target = resolve_authorized_path(raw_path, config_mgr.get_agent_config().workdirs)
+                if sys.platform == "win32":
+                    if target.exists():
+                        subprocess.Popen(["explorer", "/select,", str(target)])
+                    elif target.parent.exists():
+                        os.startfile(str(target.parent))  # type: ignore[attr-defined]
+                    else:
+                        return err(404, f"目录不存在：{target.parent}")
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", str(target)] if target.exists() else ["open", str(target.parent)])
+                else:
+                    subprocess.Popen(["xdg-open", str(target.parent)])
+                return JSONResponse({"ok": True})
+
+            if action == "rollback_file":
+                sid = str((cmd.get("fileOp") or {}).get("snapshotId") or "").strip()
+                if not sid:
+                    return err(400, "缺少 snapshotId")
+                try:
+                    return JSONResponse(rollbacks.rollback(sid, config_mgr.get_agent_config().workdirs))
+                except FileNotFoundError as exc:
+                    return err(404, str(exc))
+
+            if action == "redo_file":
+                sid = str((cmd.get("fileOp") or {}).get("snapshotId") or "").strip()
+                if not sid:
+                    return err(400, "缺少 snapshotId")
+                try:
+                    return JSONResponse(rollbacks.redo(sid, config_mgr.get_agent_config().workdirs))
+                except FileNotFoundError as exc:
+                    return err(404, str(exc))
 
             if action == "usage":
                 return JSONResponse(store.usage_report(str(cmd.get("zone") or "UTC")))

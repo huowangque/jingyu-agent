@@ -339,6 +339,17 @@ class _ReasoningChatOpenAI(ChatOpenAI):
         if choices:
             delta = choices[0].get("delta") or {}
             reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+            if not (isinstance(reasoning, str) and reasoning):
+                details = delta.get("reasoning_details")
+                if isinstance(details, list):
+                    parts: list[str] = []
+                    for item in details:
+                        if isinstance(item, dict):
+                            txt = item.get("text") or item.get("summary")
+                            if isinstance(txt, str) and txt:
+                                parts.append(txt)
+                    if parts:
+                        reasoning = "".join(parts)
             if isinstance(reasoning, str) and reasoning:
                 gen.message.additional_kwargs["reasoning_content"] = reasoning
         usage = chunk.get("usage") or chunk.get("chunk", {}).get("usage") or {}
@@ -371,6 +382,25 @@ class _ReasoningChatOpenAI(ChatOpenAI):
                     um["output_token_details"] = outd
                 gen.message.usage_metadata = um
         return gen
+
+    def _get_request_payload(
+        self,
+        input_: Any,
+        *,
+        stop: list[str] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        wire_msgs = payload.get("messages")
+        if isinstance(wire_msgs, list):
+            lc_msgs = self._convert_input(input_).to_messages()
+            if len(lc_msgs) == len(wire_msgs):
+                for lc_m, wire_m in zip(lc_msgs, wire_msgs):
+                    if isinstance(lc_m, AIMessage) and isinstance(wire_m, dict) and wire_m.get("role") == "assistant":
+                        rc = (lc_m.additional_kwargs or {}).get("reasoning_content")
+                        if isinstance(rc, str) and rc:
+                            wire_m["reasoning_content"] = rc
+        return payload
 
 
 class _HttpxToHttpx2Transport(httpx2.AsyncBaseTransport):
@@ -422,6 +452,18 @@ def extract_chunk_deltas(chunk: AIMessageChunk) -> tuple[str, str]:
                     th = block.get("thinking")
                     if isinstance(th, str) and th:
                         thinking_parts.append(th)
+                elif btype == "reasoning":
+                    txt = block.get("text") or block.get("reasoning")
+                    if isinstance(txt, str) and txt:
+                        thinking_parts.append(txt)
+                    else:
+                        summary = block.get("summary")
+                        if isinstance(summary, list):
+                            for entry in summary:
+                                if isinstance(entry, dict):
+                                    stxt = entry.get("text")
+                                    if isinstance(stxt, str) and stxt:
+                                        thinking_parts.append(stxt)
                 elif btype == "text":
                     txt = block.get("text")
                     if isinstance(txt, str) and txt:

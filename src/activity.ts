@@ -92,8 +92,14 @@ export function taskActivity(jobs: JobSummary[], scope: string): Activity | null
 }
 
 export function meetingActivity(round?: Round): Activity | null {
-  if (round?.status !== 'running') return null
-  const name = round.people.find((p) => p.id === round.speaker)?.name
-  const action = round.phase === 'summary' ? '总结' : round.phase === 'response' ? '回应' : '思考'
-  return { label: '正在' + action, speaker: name }
+  if (!round) return null
+  if (round.status === 'running') {
+    const name = round.people.find((p) => p.id === round.speaker)?.name
+    const action = round.phase === 'summary' ? '总结' : round.phase === 'response' ? '回应' : '思考'
+    return { label: '正在' + action, speaker: name }
+  }
+  if (round.taskStage === 'planning') return { label: '正在拆解任务' }
+  if (round.taskStage === 'executing') return { label: '正在并行执行任务' }
+  if (round.taskStage === 'reporting') return { label: '正在汇总任务进度' }
+  return null
 }

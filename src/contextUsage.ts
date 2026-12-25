@@ -1,4 +1,5 @@
 import { workingContext } from './mind'
+import { isImageAttachment } from './files'
 import type { Attachment, Message, Status } from './types'
 
 export type ContextUsageBreakdown = {
@@ -275,7 +276,7 @@ export function resolveProviderContextLimit(
 }
 
 function isPromptMessage(m: Message): boolean {
-  return !m.error && !m.setup && m.origin !== 'guide' && !m.stopped && !!m.text.trim()
+  return !m.error && !m.setup && m.origin !== 'guide' && !m.stopped && (!!m.text.trim() || !!m.files?.length)
 }
 
 function lastMeasurableMessage(list: Message[]): Message | undefined {
@@ -289,7 +290,7 @@ function estimateMessageTokens(m?: Message): number {
   if (!m) return 0
   let total = estimateTokens(m.text)
   if (m.files) {
-    for (const f of m.files) total += estimateTokens(f.content)
+    for (const f of m.files) total += isImageAttachment(f) ? 1000 : estimateTokens(f.content)
   }
   return total
 }
@@ -394,8 +395,8 @@ export function computeContextUsage(params: {
   const working = workingContext(promptMessages, budget)
 
   const system =
-    450 +
-    (agentEnabled ? 1600 : 0) +
+    750 +
+    (agentEnabled ? 2800 : 0) +
     estimateTokens(soulText) +
     estimateTokens(sharedSoulText) +
     Math.min(memoriesCount, 28) * 28 +
@@ -406,7 +407,7 @@ export function computeContextUsage(params: {
   for (const m of working.messages) history += estimateMessageTokens(m)
 
   let draftTokens = estimateTokens(draft) + estimateTokens(citationText)
-  for (const f of files) draftTokens += estimateTokens(f.content)
+  for (const f of files) draftTokens += isImageAttachment(f) ? 1000 : estimateTokens(f.content)
 
   const pendingMsgTokens = streamingCarryForward ? estimateMessageTokens(messages.at(-1)) : 0
   const used = apiFresh

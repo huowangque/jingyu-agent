@@ -203,13 +203,13 @@ class PluginManager:
             meta = self._desktop_voice_entry()
             caps: list[str] = []
             if meta["allowProactiveDesktop"]:
-                caps.append("需要观察或操作电脑屏幕时，可主动调用 desktop_observe 与 desktop（0..1000 归一化坐标，准确填写 effect，遵循审批策略）")
-            caps.append("当用户希望进行实时语音对话、语音操控或边说边做时，可主动调用 voice_realtime_start 唤起实时语音操控栏，或在用户要求结束时调用 voice_realtime_stop")
+                caps.append("已挂载桌面操控能力（desktop_observe / desktop），请遵循 <desktop_control_protocol> 执行。")
+            caps.append("已挂载实时语音操控能力（voice_realtime_start / voice_realtime_stop），请遵循 <voice_protocol> 执行。")
             sections.append("已挂载内置插件「电脑操作与实时语音 (desktop-voice)」：\n- " + "\n- ".join(caps))
         if include_tool_plugins and self.is_enabled(CODEGRAPH_PLUGIN_ID, profile=profile, session_plugins=session_plugins):
             sections.append(
                 "已挂载内置插件「代码图谱 (codegraph)」：\n"
-                "- 面对架构理解、调用链追踪、符号定位或改动影响评估时，优先调用 codegraph_explore（单次返回带行号源码、调用关系与影响范围），必要时配合 codegraph_callers / codegraph_callees / codegraph_impact / codegraph_node，避免盲目循环 grep 或通读整文件。"
+                "- 已启用本地 SQLite AST 代码图谱（codegraph_* 工具），请遵循 <codegraph_protocol> 优先进行结构化检索与影响评估。"
             )
         if self.is_enabled(HUMANIZER_PLUGIN_ID, profile=profile, session_plugins=session_plugins):
             hmeta = self._humanizer_entry()

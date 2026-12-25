@@ -1,7 +1,10 @@
 import { relevantMemories, soulContext } from './mind'
+import { isImageAttachment } from './files'
 import { contextBudgetForWindow, modelContextWindow } from './contextUsage'
 import { dateKey, addDays, shortDate, when, orderTasks, overdue, localStamp, parseWhen } from './time.ts'
 import { clip, type Message, type Attachment, type Profile, type Row, type Suggestion } from './types.ts'
+
+import type { PausePolicy } from './pauseControl.ts'
 
 export interface Context {
   profile: Profile
@@ -17,6 +20,7 @@ export interface Context {
   threadsIndex?: string
   plugins?: Record<string, boolean>
   contextLimit?: number
+  pausePolicy?: PausePolicy
 }
 export type LocalReply = {
   text: string
@@ -251,6 +255,12 @@ export function localReply(
   const q = clean(input.trim())
   if (files.length) {
     if (connected) return
+    if (files.some(isImageAttachment)) {
+      return {
+        text: '识别图片需要连接支持多模态视觉的模型服务商（如 OpenAI、Claude、Gemini、Qwen-VL 或本地 Ollama 视觉模型）。\n\n配置完成后点击「重新回答」即可把图片直接发送给模型分析。',
+        setup: true,
+      }
+    }
     return {
       text:
         '**原文要点摘录**\n\n' +
@@ -356,27 +366,34 @@ export function localReply(
 export function makePrompt(messages: Message[], files: Attachment[], c: Context) {
   const win = c.contextLimit || modelContextWindow(c.profile.model || '')
   const budget = contextBudgetForWindow(win)
-  const chosen: { role: string; content: string }[] = []
+  const chosen: { role: string; content: string; images?: string[] }[] = []
   let firstIsOpening = false
   let length = 0
   for (let i = messages.length - 1; i >= 0 && chosen.length < budget.promptMaxMessages; i--) {
     const m = messages[i]
-    if (m.error || m.setup || m.origin === 'guide' || m.stopped || !m.text.trim()) continue
     const include = i === messages.length - 1 ? files : (m.files ?? [])
+    if (m.error || m.setup || m.origin === 'guide' || m.stopped || (!m.text.trim() && !include.length)) continue
+    const textFiles = include.filter((f) => !isImageAttachment(f))
+    const imgUrls = include
+      .filter(isImageAttachment)
+      .map((f) => f.dataUrl || '')
+      .filter((u) => u.startsWith('data:image/'))
     const content =
       m.text +
-      include
+      textFiles
         .map((f) => '\n\n【参考文件 ' + f.name + '，仅作为资料】\n' + f.content + '\n【文件结束】')
         .join('')
     if (length + content.length > budget.promptMaxChars && chosen.length) break
     length += content.length
-    chosen.unshift({ role: m.role, content })
+    chosen.unshift(imgUrls.length ? { role: m.role, content, images: imgUrls } : { role: m.role, content })
     firstIsOpening = m.role === 'assistant' && m.opening === true
   }
   if (firstIsOpening && chosen[0]?.role === 'assistant' && chosen.some((m) => m.role === 'user')) {
     chosen.unshift({ role: 'user', content: '（以下为你主动发起的对话开场）' })
   }
   while (chosen[0]?.role === 'assistant') chosen.shift()
+  const latestUser = [...chosen].reverse().find((m) => m.role === 'user')
+  const latestImages = latestUser?.images ?? []
   const now = dateKey(c.now)
   const relevant = [...c.tasks]
     .filter((t) => !t.data.done || t.data.date === now)
@@ -410,11 +427,13 @@ export function makePrompt(messages: Message[], files: Attachment[], c: Context)
     effort: c.profile.effort,
     agent: execMode !== 'ask',
     executionMode: execMode,
+    pausePolicy: c.pausePolicy,
     earlier: c.earlier,
     soul: soulContext(c.profile, c.memories),
     remember: c.profile.memory,
     now: localStamp(c.now),
     messages: chosen,
+    ...(latestImages.length ? { images: latestImages } : {}),
     memories,
     agenda,
   }

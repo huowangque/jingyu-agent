@@ -8,7 +8,9 @@ import {
   Bot,
   Brain,
   CalendarDays,
+  Download,
   FileText,
+  Image as ImageIcon,
   Library,
   MessageCircle,
   Plus,
@@ -539,6 +541,30 @@ export function Dialogs() {
         }
       >
         <pre className="plain-preview">{d.body}</pre>
+      </Dialog>
+    )
+  if (d.type === 'image')
+    return (
+      <Dialog
+        className="image-lightbox-dialog"
+        title={d.title}
+        close={close}
+        icon={ImageIcon}
+        footer={
+          <>
+            {d.width && d.height ? (
+              <span className="lightbox-meta">{`${d.width} × ${d.height}`}</span>
+            ) : null}
+            <a className="artifact-link-btn" href={d.src} download={d.title || 'image'}>
+              <Download size={13} />
+              <span>下载原图</span>
+            </a>
+          </>
+        }
+      >
+        <div className="lightbox-stage">
+          <img className="lightbox-img" src={d.src} alt={d.title} />
+        </div>
       </Dialog>
     )
   if (d.type === 'library') {
