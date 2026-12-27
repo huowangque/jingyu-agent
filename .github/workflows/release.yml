@@ -47,7 +47,15 @@ jobs:
           pip install -r requirements-bundle.txt "pyinstaller==6.12.0" pytest
 
       - name: Run backend tests
-        run: pytest tests_py -q -k "not playwright and not browser_panel"
+        shell: pwsh
+        run: |
+          $out = pytest tests_py -q --tb=short -k "not playwright and not browser_panel" 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Output $_ }
+          if ($code -ne 0) {
+            ($out | Select-String -Pattern 'FAILED|ERROR|ModuleNotFoundError|ImportError|AssertionError' | Select-Object -First 8) | ForEach-Object { Write-Output ("::error::" + $_.Line) }
+            exit $code
+          }
 
       - name: Resolve release version
         id: meta

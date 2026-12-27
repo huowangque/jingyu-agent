@@ -11,9 +11,13 @@ from typing import Any, Awaitable, Callable
 
 import anthropic
 import httpx
-import httpx2
 import openai
 from langchain_anthropic import ChatAnthropic
+
+try:
+    import httpx2  # type: ignore[import-not-found]
+except ImportError:
+    httpx2 = None  # type: ignore[assignment]
 from langchain_anthropic.chat_models import _create_usage_metadata
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
@@ -404,28 +408,30 @@ class _ReasoningChatOpenAI(ChatOpenAI):
         return payload
 
 
-class _HttpxToHttpx2Transport(httpx2.AsyncBaseTransport):
-    """Bridge an httpx async transport (used by unit test mocks) to httpx2 for Anthropic SDK v2."""
+if httpx2 is not None:
 
-    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
-        self._cli = httpx.AsyncClient(transport=inner, follow_redirects=True)
+    class _HttpxToHttpx2Transport(httpx2.AsyncBaseTransport):
+        """Bridge an httpx async transport (used by unit test mocks) to httpx2 for Anthropic SDK v2."""
 
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        h_req = httpx.Request(
-            method=request.method,
-            url=str(request.url),
-            headers=dict(request.headers),
-            content=await request.aread(),
-        )
-        h_resp = await self._cli.send(h_req)
-        return httpx2.Response(
-            status_code=h_resp.status_code,
-            headers=list(h_resp.headers.raw),
-            content=h_resp.content,
-        )
+        def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+            self._cli = httpx.AsyncClient(transport=inner, follow_redirects=True)
 
-    async def aclose(self) -> None:
-        await self._cli.aclose()
+        async def handle_async_request(self, request: Any) -> Any:
+            h_req = httpx.Request(
+                method=request.method,
+                url=str(request.url),
+                headers=dict(request.headers),
+                content=await request.aread(),
+            )
+            h_resp = await self._cli.send(h_req)
+            return httpx2.Response(
+                status_code=h_resp.status_code,
+                headers=list(h_resp.headers.raw),
+                content=h_resp.content,
+            )
+
+        async def aclose(self) -> None:
+            await self._cli.aclose()
 
 
 def extract_chunk_deltas(chunk: AIMessageChunk) -> tuple[str, str]:
@@ -563,7 +569,12 @@ def normalize_llm_exception(exc: Exception, provider_name: str) -> LLMError:
         except Exception:
             raw = str(exc)
         return LLMError(_format_http_error(exc.status_code, raw, provider_name), exc.status_code)
-    if isinstance(exc, (httpx.HTTPError, httpx2.HTTPError, openai.APIConnectionError, anthropic.APIConnectionError)):
+    conn_err_types: tuple[type[BaseException], ...] = (
+        httpx.HTTPError,
+        openai.APIConnectionError,
+        anthropic.APIConnectionError,
+    ) + ((httpx2.HTTPError,) if httpx2 is not None else ())
+    if isinstance(exc, conn_err_types):
         return LLMError(f"连接 {provider_name} 失败：{exc}")
     return LLMError(f"调用 {provider_name} 失败：{exc}")
 
@@ -621,7 +632,7 @@ class LLMClient:
         self.transport = transport
         self._shared_http: httpx.AsyncClient | None = None
         self._shared_http_loop: int = 0
-        self._shared_http2: httpx2.AsyncClient | None = None
+        self._shared_http2: Any = None
         self._shared_http2_loop: int = 0
 
     @staticmethod
@@ -654,8 +665,10 @@ class LLMClient:
             return cli, None
         return cli, cli
 
-    def _get_pooled_http2(self) -> tuple[httpx2.AsyncClient, httpx2.AsyncClient | None]:
-        """Return a pooled httpx2 client for Anthropic SDK to prevent per-step socket leaks."""
+    def _get_pooled_http2(self) -> tuple[Any, Any | None]:
+        """Return a pooled httpx2 client when available, falling back cleanly to httpx."""
+        if httpx2 is None:
+            return self._get_pooled_http()
         if self.transport is not None:
             cli2 = httpx2.AsyncClient(
                 transport=_HttpxToHttpx2Transport(self.transport),
@@ -706,7 +719,7 @@ class LLMClient:
         stream_usage: bool = True,
         context_limit: int = 0,
         prompt_cache_key: str = "",
-    ) -> tuple[BaseChatModel, httpx.AsyncClient | httpx2.AsyncClient | None]:
+    ) -> tuple[BaseChatModel, Any | None]:
         """Build a LangChain chat model instance and return any caller-owned HTTP client to close."""
         max_tokens = min(16384, _effort_max_tokens(effort))
         if context_limit >= 4096:
