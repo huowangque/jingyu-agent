@@ -184,7 +184,9 @@ def main() -> None:
         "langchain_core",
         "langchain_openai",
         "langchain_anthropic",
-        "mcp",
+        "mcp.client",
+        "mcp.shared",
+        "mcp.types",
         "pydantic",
         "httpx",
         "anyio",
@@ -198,6 +200,7 @@ def main() -> None:
         "docx",
     ]
     excludes = [
+        "mcp.cli",
         "pkg_resources",
         "setuptools",
         "distutils",
