@@ -1,6 +1,21 @@
 # 灵核 · OmniCore Agent v2.0.0
 
+![灵核 · OmniCore Agent v2.0](media/OmniCore-Cover-v3.png)
+
 本地优先的多模型自主 Agent 个人工作台（React 19 + TypeScript + Vite 8 + Native Desktop Studio 前端，Python FastAPI + LangGraph + LangChain + `AsyncSqliteSaver` 后端），支持 Windows WebView2 桌面端与本地 Web 服务双形态运行。
+
+## 下载安装（Windows x64 开箱即用）
+
+无需预先安装 Python 或 Node.js，前往 **[GitHub Releases](https://github.com/huowangque/jingyu-agent/releases/latest)** 下载：
+
+- **标准安装版（推荐）**：`OmniCore-Agent-v2.0.0-Windows-x64-Setup.exe` — 双击引导安装（默认装入当前用户目录，无需管理员权限），自动创建桌面/开始菜单快捷方式与卸载入口。
+- **免安装便携版**：`OmniCore-Agent-v2.0.0-Windows-x64-Portable.zip` — 解压后直接运行 `OmniCore\OmniCore.exe`。
+
+本地自行构建安装包：
+```powershell
+pip install -r requirements-bundle.txt pyinstaller
+python build/build_windows.py
+```
 
 ## 核心能力
 

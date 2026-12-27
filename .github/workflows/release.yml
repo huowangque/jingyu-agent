@@ -1,0 +1,90 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements-bundle.txt
+
+      - name: Install frontend dependencies & verify
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Install lean runtime dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-bundle.txt "pyinstaller==6.12.0" pytest
+
+      - name: Run backend tests
+        run: pytest tests_py -q -k "not playwright"
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows Installer (Setup.exe) and Portable ZIP
+        shell: pwsh
+        run: |
+          python build/build_windows.py --version "${{ steps.meta.outputs.version }}" --skip-frontend
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: 灵核 · OmniCore Agent ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## 灵核 · OmniCore Agent ${{ steps.meta.outputs.tag }}
+
+            本地优先的多模型自主 Agent 桌面工作台（免安装 Python / Node 运行时）。
+
+            ### 下载说明（Windows x64）
+            - **标准安装版（推荐）**：`OmniCore-Agent-v${{ steps.meta.outputs.version }}-Windows-x64-Setup.exe` — 双击引导安装，无需管理员权限，自动创建桌面/开始菜单快捷方式与卸载入口。
+            - **免安装便携版**：`OmniCore-Agent-v${{ steps.meta.outputs.version }}-Windows-x64-Portable.zip` — 解压后直接双击 `OmniCore.exe` 启动。
+
+            ### 核心亮点
+            - **官方订阅 + API 双轨接入**：直接复用本机 Google Antigravity (`agy`) / Claude Code (`claude`) / OpenAI Codex (`codex`) / Google Gemini (`gemini`) / OpenCode (`opencode`) 官方订阅，并存 DeepSeek / OpenAI / Anthropic / Ollama API。
+            - **同对话无损切换模型**：对话中途随时互切模型与服务商，完整继承历史消息与工具执行账本。
+            - **三视图思考画布 + IDE 分栏 Diff**：LangGraph ReAct 引擎、流程图/思维导图/原文实时切换、代码改动 Diff 与命令输出溯源。
+            - **多智能体协作群聊 + 完整归档删除**：自动分工并行执行、会话/助理/群聊全生命周期归档恢复与彻底删除。
+            - **开放工程生态**：`SKILL.md` 技能中心、126+ MCP 目录、加密 SSH 连接池、本地混合 RAG 知识库与定时任务中心。
+          files: |
+            release/OmniCore-Agent-v${{ steps.meta.outputs.version }}-Windows-x64-Setup.exe
+            release/OmniCore-Agent-v${{ steps.meta.outputs.version }}-Windows-x64-Portable.zip
+            release/SHA256SUMS.txt

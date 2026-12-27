@@ -629,7 +629,7 @@ class ConfigManager:
     def get_agent_config(self) -> AgentConfig:
         raw = self.store.local_get_json(self.AGENT_KEY) or {}
         default_dirs = [str(self.workspace_dir)]
-        if self.project_root.exists() and str(self.project_root) not in default_dirs:
+        if not getattr(sys, "frozen", False) and self.project_root.exists() and str(self.project_root) not in default_dirs:
             default_dirs.append(str(self.project_root))
         workdirs = raw.get("workdirs")
         if not isinstance(workdirs, list) or not workdirs:

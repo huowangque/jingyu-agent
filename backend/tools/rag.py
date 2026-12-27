@@ -10,12 +10,17 @@ import re
 import sqlite3
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
 import httpx
 import numpy as np
-from sklearn.feature_extraction.text import HashingVectorizer
+
+try:
+    from sklearn.feature_extraction.text import HashingVectorizer
+except ImportError:
+    HashingVectorizer = None  # type: ignore[assignment]
 
 from ..config import ConfigManager
 from ..store import Store
@@ -184,13 +189,17 @@ class RAGManager:
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=15.0)
         self._conn.row_factory = sqlite3.Row
-        self._hash_vec = HashingVectorizer(
-            analyzer="char_wb",
-            ngram_range=(2, 4),
-            n_features=VECTOR_DIM,
-            norm="l2",
-            alternate_sign=False,
-            dtype=np.float32,
+        self._hash_vec = (
+            HashingVectorizer(
+                analyzer="char_wb",
+                ngram_range=(2, 4),
+                n_features=VECTOR_DIM,
+                norm="l2",
+                alternate_sign=False,
+                dtype=np.float32,
+            )
+            if HashingVectorizer is not None
+            else None
         )
         self._st_model: Any = None
         self._st_name: str = ""
@@ -303,7 +312,22 @@ class RAGManager:
     def _embed_local_hash(self, texts: list[str]) -> np.ndarray:
         if not texts:
             return np.zeros((0, VECTOR_DIM), dtype=np.float32)
-        mat = self._hash_vec.transform(texts).toarray().astype(np.float32)
+        if self._hash_vec is not None:
+            return self._hash_vec.transform(texts).toarray().astype(np.float32)
+        # Pure-NumPy char_wb (2,4) hashing fallback for compact standalone bundles without scikit-learn.
+        mat = np.zeros((len(texts), VECTOR_DIM), dtype=np.float32)
+        for row_idx, raw in enumerate(texts):
+            row = mat[row_idx]
+            for token in raw.lower().split():
+                padded = f" {token} "
+                n = len(padded)
+                for k in (2, 3, 4):
+                    for i in range(max(0, n - k + 1)):
+                        bucket = zlib.crc32(padded[i : i + k].encode("utf-8")) % VECTOR_DIM
+                        row[bucket] += 1.0
+            norm = float(np.linalg.norm(row))
+            if norm > 0.0:
+                row /= norm
         return mat
 
     def _embed_texts(self, texts: list[str], cfg: dict[str, Any]) -> np.ndarray:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import os
 import socket
 import subprocess
@@ -18,8 +19,30 @@ import uvicorn
 from backend.server import create_app
 from backend.store import make_secret
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+
+def _resolve_project_root() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)).resolve()
+    return Path(__file__).resolve().parent
+
+
+PROJECT_ROOT = _resolve_project_root()
 EDGE_PATH = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+
+
+def _ensure_stdio(data_dir: Path) -> None:
+    """Redirect missing stdio handles in frozen GUI builds so uvicorn/logging never crash."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        log_fp = open(data_dir / "omnicore.log", "a", encoding="utf-8", buffering=1)
+    except Exception:
+        log_fp = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = log_fp
+    if sys.stderr is None:
+        sys.stderr = log_fp
 
 
 def _default_data_dir(mode: str) -> Path:
@@ -122,7 +145,7 @@ def run_desktop(data_dir: Path) -> None:
         on_hide_window=_hide,
         on_notify=_tray_notify,
     )
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -227,10 +250,11 @@ def run_server(host: str, port: int, data_dir: Path, no_auth: bool) -> None:
         print("Authentication: DISABLED (--no-auth)")
     else:
         print(f"Access token file: {data_dir / 'access.token'}")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    uvicorn.run(app, host=host, port=port, log_level="info", log_config=None if getattr(sys, "frozen", False) else uvicorn.config.LOGGING_CONFIG)
 
 
 def main() -> None:
+    multiprocessing.freeze_support()
     parser = argparse.ArgumentParser(description="OmniCore Agent launcher")
     parser.add_argument("--mode", choices=["desktop", "server"], default="desktop" if sys.platform == "win32" else "server")
     parser.add_argument("--host", default="127.0.0.1")
@@ -240,6 +264,7 @@ def main() -> None:
     args = parser.parse_args()
 
     data_dir = Path(args.data).expanduser().resolve() if args.data else _default_data_dir(args.mode)
+    _ensure_stdio(data_dir)
     if args.mode == "desktop":
         run_desktop(data_dir)
     else:
