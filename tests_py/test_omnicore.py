@@ -1487,6 +1487,10 @@ def test_langgraph_discussion_multi_round_depth_and_checkpoint(tmp_path: Path) -
             if rec and rec["data"]["status"] in ("done", "failed"):
                 break
             await asyncio.sleep(0.05)
+        bg = dm._active.get(rid)
+        if bg is not None:
+            await bg
+        rec = store.get_record(rid)
         assert rec and rec["data"]["status"] == "done"
         posts = rec["data"]["posts"]
         assert len(posts) == 5
