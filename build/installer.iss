@@ -1,4 +1,4 @@
-; Inno Setup 6 installer script for OmniCore Agent (Windows x64)
+﻿; Inno Setup 6 installer script for OmniCore Agent (Windows x64)
 #ifndef AppVersion
   #define AppVersion "2.0.0"
 #endif
