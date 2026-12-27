@@ -8,6 +8,7 @@ import type { AutoPauseMode } from './pauseControl'
 type ProviderOption = {
   id: string
   name: string
+  kind?: string
   defaultModel: string
   models?: string[]
   ready?: boolean
@@ -64,11 +65,11 @@ export function ComposerModelControls() {
     loadProviders()
   }, [w.scope, modalOpen])
 
-  const activePid = w.profile.provider || snap.activeProviderId || w.status?.activeProvider || ''
+  const activePid = c.activeProviderId || snap.activeProviderId || ''
   const activeProv = snap.providers.find((item) => item.id === activePid)
   const displayModel =
-    w.profile.model || snap.activeModel || activeProv?.defaultModel || w.status?.activeModel || ''
-  const displayProvider = activeProv?.name || w.status?.activeProvider || (w.readyForModel ? '已连接' : '未连接')
+    c.activeModelId || snap.activeModel || activeProv?.defaultModel || ''
+  const displayProvider = activeProv?.name || activePid || (w.readyForModel ? '已连接' : '未连接')
   const readyProviders = snap.providers.filter((p) => p.ready !== false && (p.models?.length || p.defaultModel))
   const modelInList = readyProviders.some((p) => {
     const list = p.models?.length ? p.models : p.defaultModel ? [p.defaultModel] : []
@@ -82,15 +83,7 @@ export function ComposerModelControls() {
     setMenu('')
     setSwitching(true)
     try {
-      const next = await providerOp<ProviderSnap>({ op: 'activate', id: pid, model })
-      setSnap({
-        activeProviderId: next.activeProviderId || pid,
-        activeModel: next.activeModel || model,
-        providers: next.providers || snap.providers,
-      })
-      await w.saveProfile({ provider: pid, model })
-      await w.refresh()
-      toast('已切换模型：' + model)
+      await c.switchConversationModel(pid, model)
     } catch (e) {
       toast(e instanceof Error ? e.message : '切换模型失败')
     } finally {
@@ -119,7 +112,7 @@ export function ComposerModelControls() {
       {modelOpen && (
         <div className="popup composer-pop model-pop" role="menu" aria-label="切换模型">
           <div className="composer-pop-head">
-            <span>模型与服务商</span>
+            <span>当前对话模型</span>
             <button
               type="button"
               className="composer-pop-link"
@@ -132,6 +125,7 @@ export function ComposerModelControls() {
               <span>配置</span>
             </button>
           </div>
+          <div className="model-pop-note">自由切换模型，自动保留本对话全部上下文与工具记录</div>
           <div className="composer-pop-scroll">
             {!modelInList && activePid && displayModel && (
               <div className="composer-pop-group">
@@ -152,9 +146,16 @@ export function ComposerModelControls() {
             )}
             {readyProviders.map((prov) => {
               const list = prov.models?.length ? prov.models : prov.defaultModel ? [prov.defaultModel] : []
+              const kindBadge =
+                prov.kind === 'cli_subscription' ? '订阅' : prov.kind === 'ollama' ? '本地' : 'API'
               return (
                 <div className="composer-pop-group" key={prov.id}>
-                  <div className="composer-pop-group-label">{prov.name}</div>
+                  <div className="composer-pop-group-label">
+                    <span>{prov.name}</span>
+                    <em className={'model-kind-pill ' + (prov.kind === 'cli_subscription' ? 'sub' : 'api')}>
+                      {kindBadge}
+                    </em>
+                  </div>
                   {list.map((m) => {
                     const selected = prov.id === activePid && m === displayModel
                     return (

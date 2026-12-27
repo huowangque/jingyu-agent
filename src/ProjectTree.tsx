@@ -477,10 +477,8 @@ export function ProjectTree({
 
         <div className="tree-top-actions">
           <button type="button" className="tree-new-chat" onClick={startNewChat}>
-            <span className="tree-new-seal" aria-hidden="true">
-              <Plus size={12} strokeWidth={2.4} />
-            </span>
-            <span>新开议题</span>
+            <Plus size={14} strokeWidth={2} />
+            <span>新建对话</span>
           </button>
           <button
             type="button"
@@ -948,6 +946,15 @@ export function ProjectTree({
                                 >
                                   <Pencil size={11} />
                                 </button>
+                                <button
+                                  type="button"
+                                  className="tree-thread-archive"
+                                  aria-label={'归档群聊 ' + g.data.name}
+                                  title="归档群聊"
+                                  onClick={() => c.archiveGroup(g.id)}
+                                >
+                                  <Archive size={12} />
+                                </button>
                               </div>
                             )
                           })}
@@ -1010,7 +1017,7 @@ export function ProjectTree({
                 {archiveOpen && (
                   <div className="tree-project-body">
                     {archivedTotal === 0 && (
-                      <div className="tree-empty">暂无已归档的会话或助理</div>
+                      <div className="tree-empty">暂无已归档的会话、助理或群聊</div>
                     )}
 
                     {w.archivedThreads.length > 0 && (
@@ -1097,20 +1104,32 @@ export function ProjectTree({
                             <UsersRound size={14} />
                             <div className="tree-archive-meta" title={g.data.name}>
                               <strong>{g.data.name}</strong>
-                              <small>点击管理恢复</small>
+                              <small>
+                                {g.data.kind === 'project' ? w.projectName(g.data.projectId) : '跨项目'} ·{' '}
+                                {g.data.members.length} 位成员
+                              </small>
                             </div>
                             <div className="tree-archive-actions">
                               <button
                                 type="button"
                                 className="tree-archive-btn"
-                                aria-label={'管理已归档群聊 ' + g.data.name}
-                                title="管理群聊"
+                                aria-label={'恢复群聊 ' + g.data.name}
+                                title="恢复群聊"
                                 onClick={() => {
+                                  void c.restoreGroup(g.id, true)
                                   onCloseDrawer?.()
-                                  c.company('group', g.id)
                                 }}
                               >
                                 <RotateCcw size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="tree-archive-btn danger"
+                                aria-label={'彻底删除群聊 ' + g.data.name}
+                                title="彻底删除"
+                                onClick={() => c.deleteArchivedGroup(g.id)}
+                              >
+                                <Trash2 size={12} />
                               </button>
                             </div>
                           </div>

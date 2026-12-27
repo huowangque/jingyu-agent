@@ -105,6 +105,7 @@ export const messageSchema = z.object({
   at: z.number(),
   origin: z.enum(['local', 'model', 'guide']).optional(),
   opening: z.boolean().optional(),
+  provider: z.string().max(64).optional(),
   model: z.string().optional(),
   thinking: z.string().optional(),
   thinkingSteps: z.array(thinkingStepSchema).optional(),
@@ -151,6 +152,8 @@ export const threadSchema = z.object({
   groupId: z.string().max(64).optional(),
   roundId: z.string().max(64).optional(),
   taskId: z.string().max(64).optional(),
+  provider: z.string().max(64).optional(),
+  model: z.string().max(120).optional(),
   created: z.number(),
   updated: z.number(),
 })
@@ -402,6 +405,7 @@ export interface Status {
   activeContextLimit?: number
   activeContextSource?: 'override' | 'api' | 'catalog'
   providerContexts?: Record<string, ProviderContextMeta>
+  previewToken?: string
   activeTaskThreads?: {
     threadId: string
     scope: string

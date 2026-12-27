@@ -32,6 +32,7 @@ from .notify import send_os_notification
 from .plugins import PluginManager
 from .store import (
     MEMBER_ID_RE,
+    ROOM_ID_RE,
     THREAD_ID_RE,
     VERSION,
     EditError,
@@ -163,6 +164,11 @@ def create_app(
 
     if not no_auth and len(token) < 16:
         token = make_secret()
+    preview_token = (
+        ""
+        if no_auth
+        else hmac.new(token.encode("utf-8"), b"omnicore-workspace-preview-v1", hashlib.sha256).hexdigest()[:48]
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> Any:
@@ -174,6 +180,7 @@ def create_app(
             await browser.close()
             host_mic.close()
             desktop.close()
+            ssh.close()
             await runtime.close()
             rag.close()
 
@@ -185,6 +192,7 @@ def create_app(
     app.state.rollbacks = rollbacks
     app.state.runtime = runtime
     app.state.jobs = jobs
+    app.state.discussions = discussions
     app.state.send_notification = lambda title, body, silent=False: send_os_notification(
         title,
         body,
@@ -203,6 +211,7 @@ def create_app(
     app.state.codegraph = codegraph
     app.state.plugins = plugins
     app.state.token = token
+    app.state.preview_token = preview_token
     app.state.no_auth = no_auth
     app.state.update_http_transport = None
     app.state.skill_http_transport = None
@@ -235,6 +244,7 @@ def create_app(
             "activeContextSource": ctx_source,
             "providerContexts": provider_contexts,
             "framework": "langgraph",
+            "previewToken": preview_token,
             "activeTaskThreads": discussions.list_active_task_threads(),
         }
 
@@ -249,17 +259,23 @@ def create_app(
         return hmac.compare_digest(got, want)
 
     def _authorized_preview(request: Request) -> tuple[bool, bool]:
-        """Authorize scoped read-only preview requests via header, query token, or scoped cookie."""
+        """Authorize scoped read-only preview requests via header, derived preview token, or scoped cookie."""
         if no_auth:
             return True, False
         if _authorized(request):
             return True, False
+        pt_bytes = preview_token.encode("utf-8")
+        tk_bytes = token.encode("utf-8")
         q_tok = request.query_params.get("token", "")
-        if q_tok and hmac.compare_digest(q_tok.encode("utf-8"), token.encode("utf-8")):
-            return True, True
+        if q_tok:
+            qb = q_tok.encode("utf-8")
+            if (preview_token and hmac.compare_digest(qb, pt_bytes)) or hmac.compare_digest(qb, tk_bytes):
+                return True, True
         c_tok = request.cookies.get(VIEW_COOKIE_NAME, "")
-        if c_tok and hmac.compare_digest(c_tok.encode("utf-8"), token.encode("utf-8")):
-            return True, False
+        if c_tok:
+            cb = c_tok.encode("utf-8")
+            if (preview_token and hmac.compare_digest(cb, pt_bytes)) or hmac.compare_digest(cb, tk_bytes):
+                return True, False
         return False, False
 
     @app.middleware("http")
@@ -276,15 +292,18 @@ def create_app(
             elif not _authorized(request):
                 return err(401, "请输入有效的访问令牌登录")
         response: Response = await call_next(request)
-        if set_view_cookie and not no_auth:
+        if set_view_cookie and not no_auth and preview_token:
             response.set_cookie(
                 key=VIEW_COOKIE_NAME,
-                value=token,
+                value=preview_token,
                 path="/api/workspace/view",
                 httponly=True,
                 samesite="strict",
             )
-        response.headers.setdefault("Cache-Control", "no-store")
+        if path.startswith("/assets/") and request.method in ("GET", "HEAD") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        else:
+            response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         return response
@@ -305,6 +324,11 @@ def create_app(
         ext = target.suffix.lower()
         mime = PREVIEW_MIME_OVERRIDES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         headers = {"Content-Disposition": "inline"}
+        if ext in (".html", ".htm", ".svg"):
+            # Isolate active HTML/SVG previews into an opaque origin even when opened in a new tab.
+            headers["Content-Security-Policy"] = (
+                "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock"
+            )
         return FileResponse(str(target), media_type=mime, headers=headers)
 
     @app.get("/healthz")
@@ -352,13 +376,18 @@ def create_app(
         except Exception:
             return False
 
+    def _collect_git_info() -> tuple[str, str, str, str]:
+        return (
+            _run_git(["rev-parse", "--abbrev-ref", "HEAD"]) or "main",
+            _run_git(["rev-parse", "HEAD"]),
+            _run_git(["log", "-1", "--format=%cs"]),
+            _run_git(["remote", "get-url", "origin"]),
+        )
+
     @app.get("/api/system/update-check")
     async def system_update_check() -> JSONResponse:
-        branch = _run_git(["rev-parse", "--abbrev-ref", "HEAD"]) or "main"
-        local_full = _run_git(["rev-parse", "HEAD"])
+        branch, local_full, local_date, remote_url = await asyncio.to_thread(_collect_git_info)
         local_short = local_full[:7] if local_full else ""
-        local_date = _run_git(["log", "-1", "--format=%cs"])
-        remote_url = _run_git(["remote", "get-url", "origin"])
         repo = _parse_github_repo(remote_url)
         repo_web_url = f"https://github.com/{repo}"
         base_info: dict[str, Any] = {
@@ -419,7 +448,7 @@ def create_app(
                         html_url = str(cdata.get("html_url") or repo_web_url)
                         if local_full and remote_sha == local_full:
                             st, has_up, msg = "up_to_date", False, "当前已是最新提交"
-                        elif local_full and _git_is_ancestor(remote_sha, "HEAD"):
+                        elif local_full and await asyncio.to_thread(_git_is_ancestor, remote_sha, "HEAD"):
                             st, has_up, msg = "ahead", False, "本地包含最新提交（领先远程分支）"
                         elif remote_sha:
                             st, has_up, msg = "update_available", True, f"远程仓库有新提交 ({remote_short})"
@@ -685,6 +714,33 @@ def create_app(
                         raw_p = {**raw_p, "apiKey": existing.api_key}
                     cfg = ProviderConfig.from_dict(raw_p)
                     return JSONResponse(await llm.test_provider(cfg, str(op.get("model") or cfg.default_model)))
+                if kind == "detect_subscriptions":
+                    from .subscription_cli import detect_all_subscriptions, resolve_cli_engine
+
+                    saved = config_mgr.list_providers().get("providers") or []
+                    cmd_map: dict[str, str] = {}
+                    for item in saved:
+                        if item.get("kind") == "cli_subscription" and item.get("cliCommand"):
+                            from .config import ProviderConfig
+
+                            eng = resolve_cli_engine(ProviderConfig.from_dict(item))
+                            cmd_map[eng] = str(item.get("cliCommand") or "")
+                    return JSONResponse({"subscriptions": await detect_all_subscriptions(cmd_map)})
+                if kind == "launch_login":
+                    from .subscription_cli import launch_official_login, resolve_cli_engine
+                    from .config import ProviderConfig
+
+                    raw_id = str(op.get("id") or "")
+                    existing = config_mgr.get_provider(raw_id)
+                    eng = str(op.get("cliEngine") or "").strip().lower()
+                    cmd_override = str(op.get("cliCommand") or (existing.cli_command if existing else "")).strip()
+                    if not eng:
+                        eng = resolve_cli_engine(
+                            existing
+                            if existing
+                            else ProviderConfig.from_dict({"id": raw_id, "kind": "cli_subscription", "cliCommand": cmd_override})
+                        )
+                    return JSONResponse(launch_official_login(eng, cmd_override))
                 return err(400, "未知的服务商操作")
 
             # Agent runtime config (workdirs, shell/python toggles, search engine)
@@ -1073,6 +1129,32 @@ def create_app(
                                 "jobsDeleted": purged["jobs"],
                                 "routinesDeleted": purged["routines"],
                                 "checkpointsDeleted": cp_del,
+                            }
+                        )
+                    if target == "group":
+                        gid = str(op.get("groupId") or op.get("scope") or "").strip()
+                        if not gid or not ROOM_ID_RE.match(gid):
+                            return err(400, "无效的群聊标识")
+                        grec = store.get_record(gid)
+                        if (
+                            not grec
+                            or grec["kind"] != "group"
+                            or (grec.get("scope") or "") != gid
+                            or not isinstance(grec.get("data"), dict)
+                        ):
+                            return err(404, "群聊不存在或已删除")
+                        if not grec["data"].get("archived"):
+                            return err(400, "请先归档该群聊后再彻底删除")
+                        if discussions.has_active_group(gid):
+                            return err(409, "该群聊仍有进行中的讨论或任务，请先停止后再彻底删除")
+                        targets = store.list_by_scope(gid)
+                        done = store.tombstone_records(targets)
+                        return JSONResponse(
+                            {
+                                "ok": True,
+                                "items": done,
+                                "deletedCount": len(done),
+                                "roundsDeleted": sum(1 for r in targets if r.get("kind") == "round"),
                             }
                         )
                     return err(400, "不支持的归档删除目标")

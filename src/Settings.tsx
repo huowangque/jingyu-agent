@@ -31,6 +31,7 @@ import {
   Settings2,
   Share2,
   Sparkles,
+  Terminal,
   Trash2,
   Unlink,
   Upload,
@@ -94,39 +95,82 @@ type ProviderEntry = {
   ready?: boolean
   contextWindow?: number
   modelContextWindows?: Record<string, number>
+  cliEngine?: string
+  cliCommand?: string
+}
+type SubscriptionProbe = {
+  engine: string
+  name: string
+  plan: string
+  command: string
+  installCommand: string
+  loginCommand: string
+  installed: boolean
+  binaryPath: string
+  version: string
+  loggedIn: boolean
+  account: string
+  status: 'ready' | 'needs_login' | 'not_installed' | 'installed'
+  ok: boolean
+  message: string
+}
+type ProviderPreset = {
+  id: string
+  name: string
+  kind: string
+  authMode?: 'subscription' | 'api'
+  cliEngine?: string
+  cliCommand?: string
+  subscriptionPlan?: string
+  installCommand?: string
+  loginCommand?: string
+  baseUrl: string
+  models: string[]
+  defaultModel: string
+  requiresKey: boolean
 }
 type ProviderSnapshot = {
   activeProviderId: string
   activeModel: string
   providers: ProviderEntry[]
-  presets: {
-    id: string
-    name: string
-    kind: string
-    baseUrl: string
-    models: string[]
-    defaultModel: string
-    requiresKey: boolean
-  }[]
+  presets: ProviderPreset[]
 }
 
 function ModelSettings() {
   const c = useApp()
   const { w, profile, toast } = c
   const [snap, setSnap] = useState<ProviderSnapshot | null>(null)
-  const [selectedId, setSelectedId] = useState('openai')
-  const [name, setName] = useState('OpenAI')
-  const [kind, setKind] = useState('openai_compat')
-  const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1')
+  const [authTab, setAuthTab] = useState<'subscription' | 'api'>('subscription')
+  const [subProbes, setSubProbes] = useState<Record<string, SubscriptionProbe>>({})
+  const [detectingSubs, setDetectingSubs] = useState(false)
+  const [launchingLogin, setLaunchingLogin] = useState(false)
+  const [selectedId, setSelectedId] = useState('sub_antigravity')
+  const [name, setName] = useState('Google Antigravity 订阅')
+  const [kind, setKind] = useState('cli_subscription')
+  const [cliEngine, setCliEngine] = useState('antigravity')
+  const [cliCommand, setCliCommand] = useState('agy')
+  const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
-  const [modelInput, setModelInput] = useState('gpt-6.2-sol')
-  const [modelsText, setModelsText] = useState(
-    'gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, gpt-5.4, gpt-5.4-mini',
-  )
+  const [modelInput, setModelInput] = useState('gemini-4-neon')
+  const [modelsText, setModelsText] = useState('gemini-4-neon, gemini-4-carbon, gemini-4-hydrogen, gemini-pro-orchestrator')
   const [contextWindow, setContextWindow] = useState('')
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
   const [fetching, setFetching] = useState(false)
+
+  const detectSubscriptions = async () => {
+    setDetectingSubs(true)
+    try {
+      const res = await providerOp<{ subscriptions?: Record<string, SubscriptionProbe> }>({
+        op: 'detect_subscriptions',
+      })
+      if (res?.subscriptions) setSubProbes(res.subscriptions)
+    } catch {
+      // Ignore transient detection failure; user can retry manually.
+    } finally {
+      setDetectingSubs(false)
+    }
+  }
 
   const applyPreset = (id: string, data?: ProviderSnapshot | null) => {
     setSelectedId(id)
@@ -134,19 +178,25 @@ function ModelSettings() {
     setApiKey('')
     const src = data ?? snap
     const saved = src?.providers.find((p) => p.id === id)
+    const preset = src?.presets.find((p) => p.id === id)
+    const targetKind = saved?.kind ?? preset?.kind ?? 'openai_compat'
+    setAuthTab(targetKind === 'cli_subscription' ? 'subscription' : 'api')
     if (saved) {
       setName(saved.name)
       setKind(saved.kind)
+      setCliEngine(saved.cliEngine || preset?.cliEngine || '')
+      setCliCommand(saved.cliCommand || preset?.cliCommand || '')
       setBaseUrl(saved.baseUrl)
       setModelInput(saved.defaultModel || saved.models[0] || '')
       setModelsText(saved.models.join(', '))
       setContextWindow(saved.contextWindow && saved.contextWindow > 0 ? String(saved.contextWindow) : '')
       return
     }
-    const preset = src?.presets.find((p) => p.id === id)
     if (preset) {
       setName(preset.name)
       setKind(preset.kind)
+      setCliEngine(preset.cliEngine || '')
+      setCliCommand(preset.cliCommand || '')
       setBaseUrl(preset.baseUrl)
       setModelInput(preset.defaultModel)
       setModelsText(preset.models.join(', '))
@@ -158,7 +208,7 @@ function ModelSettings() {
     try {
       const r = await providerOp<ProviderSnapshot>({ op: 'list' })
       setSnap(r)
-      applyPreset(r.activeProviderId || 'openai', r)
+      applyPreset(r.activeProviderId || 'sub_antigravity', r)
     } catch (e) {
       setError(e instanceof Error ? e.message : '读取服务商失败')
     }
@@ -166,6 +216,7 @@ function ModelSettings() {
 
   useEffect(() => {
     void reload()
+    void detectSubscriptions()
   }, [])
 
   const fetchRemoteModels = async () => {
@@ -211,7 +262,29 @@ function ModelSettings() {
     }
   }
 
-  const saveAndTest = async (activate = true) => {
+  const launchSubscriptionLogin = async () => {
+    setError('')
+    setLaunchingLogin(true)
+    try {
+      const res = await providerOp<{ ok: boolean; message?: string }>({
+        op: 'launch_login',
+        id: selectedId,
+        cliEngine,
+        cliCommand: cliCommand.trim(),
+      })
+      if (res.ok) {
+        toast(res.message || '已打开官方登录终端')
+      } else {
+        setError(res.message || '启动官方登录终端失败')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '启动官方登录终端失败')
+    } finally {
+      setLaunchingLogin(false)
+    }
+  }
+
+  const saveAndTest = async (activate = true, skipTest = false) => {
     try {
       setError('')
       setChecking(true)
@@ -223,41 +296,51 @@ function ModelSettings() {
         id: selectedId,
         name: name.trim() || selectedId,
         kind,
-        baseUrl: baseUrl.trim(),
-        apiKey: apiKey.trim() || undefined,
+        cliEngine: kind === 'cli_subscription' ? cliEngine : '',
+        cliCommand: kind === 'cli_subscription' ? cliCommand.trim() : '',
+        baseUrl: kind === 'cli_subscription' ? '' : baseUrl.trim(),
+        apiKey: kind === 'cli_subscription' ? '' : apiKey.trim() || undefined,
         defaultModel: modelInput.trim(),
         models: list.length ? list : modelInput.trim() ? [modelInput.trim()] : [],
         contextWindow: Math.max(0, Math.round(Number(contextWindow) || 0)),
       }
-      const test = await providerOp<{
-        ok: boolean
-        models: string[]
-        contextWindows?: Record<string, number>
-        message: string
-      }>({
-        op: 'test',
-        provider: payload,
-        model: payload.defaultModel,
-      })
-      if (!test.ok) {
-        setError(test.message || '连接验证失败')
-        return
-      }
-      if (test.models?.length) {
-        const preset = snap?.presets.find((p) => p.id === selectedId)
-        const usingDefaultPreset =
-          !list.length || (preset && list.join(',') === preset.models.join(','))
-        if (usingDefaultPreset) {
-          const mergedModels = Array.from(new Set([...test.models, ...list])).slice(0, 120)
-          payload.models = mergedModels
-          if (!payload.defaultModel) payload.defaultModel = mergedModels[0]
-          setModelsText(mergedModels.join(', '))
+      let testMsg = ''
+      if (!skipTest) {
+        const test = await providerOp<{
+          ok: boolean
+          models: string[]
+          contextWindows?: Record<string, number>
+          subscription?: SubscriptionProbe
+          message: string
+        }>({
+          op: 'test',
+          provider: payload,
+          model: payload.defaultModel,
+        })
+        if (test.subscription?.engine) {
+          setSubProbes((prev) => ({ ...prev, [test.subscription!.engine]: test.subscription! }))
         }
-      }
-      if (test.contextWindows && Object.keys(test.contextWindows).length > 0) {
-        payload.modelContextWindows = {
-          ...(snap?.providers.find((p) => p.id === selectedId)?.modelContextWindows ?? {}),
-          ...test.contextWindows,
+        if (!test.ok) {
+          setError(test.message || '连接验证失败')
+          return
+        }
+        testMsg = test.message || ''
+        if (test.models?.length) {
+          const preset = snap?.presets.find((p) => p.id === selectedId)
+          const usingDefaultPreset =
+            !list.length || (preset && list.join(',') === preset.models.join(','))
+          if (usingDefaultPreset) {
+            const mergedModels = Array.from(new Set([...test.models, ...list])).slice(0, 120)
+            payload.models = mergedModels
+            if (!payload.defaultModel) payload.defaultModel = mergedModels[0]
+            setModelsText(mergedModels.join(', '))
+          }
+        }
+        if (test.contextWindows && Object.keys(test.contextWindows).length > 0) {
+          payload.modelContextWindows = {
+            ...(snap?.providers.find((p) => p.id === selectedId)?.modelContextWindows ?? {}),
+            ...test.contextWindows,
+          }
         }
       }
       const next = await providerOp<ProviderSnapshot>({ op: 'upsert', provider: payload, activate })
@@ -268,7 +351,7 @@ function ModelSettings() {
       }
       await w.refresh()
       void c.ag.refresh()
-      toast(test.message || '模型服务商已保存')
+      toast(testMsg || '模型服务商已保存')
     } catch (e) {
       setError(e instanceof Error ? e.message : '连接失败')
     } finally {
@@ -300,11 +383,24 @@ function ModelSettings() {
   }
 
   const savedForSelected = snap?.providers.find((p) => p.id === selectedId)
+  const selectedPreset = snap?.presets.find((p) => p.id === selectedId)
+  const subPresets = (snap?.presets ?? []).filter((p) => p.kind === 'cli_subscription')
+  const apiPresets = (snap?.presets ?? []).filter((p) => p.kind !== 'cli_subscription')
+  const isSubscription = kind === 'cli_subscription'
+  const activeProbe = isSubscription ? subProbes[cliEngine || selectedPreset?.cliEngine || ''] : undefined
+  const switchAuthTab = (tab: 'subscription' | 'api') => {
+    setAuthTab(tab)
+    const list = tab === 'subscription' ? subPresets : apiPresets
+    if (list.length && !list.some((p) => p.id === selectedId)) {
+      const firstConfigured = list.find((p) => snap?.providers.some((x) => x.id === p.id && x.ready))
+      applyPreset((firstConfigured ?? list[0]).id)
+    }
+  }
   return (
     <div className="pref-body">
       <section className="pref-section">
         <div className="spread">
-          <h3>多模型服务商</h3>
+          <h3>官方订阅与 API 服务商</h3>
           <Badge tone={w.readyForModel ? 'green' : 'gray'}>
             {w.readyForModel
               ? `${w.status?.activeProvider || '已连接'} · ${w.status?.activeModel || ''}`
@@ -312,11 +408,44 @@ function ModelSettings() {
           </Badge>
         </div>
         <p className="subtext">
-          支持 OpenAI、Anthropic Claude、DeepSeek、Google Gemini、Ollama 本地以及任意 OpenAI 兼容接口，不绑定单一厂商。
+          支持直接复用各家官方 CLI 订阅（Google Antigravity、Claude Pro/Max、ChatGPT Plus/Pro、Google Gemini、OpenCode，免 API Key），也支持传统 API Key 与本地 Ollama，同一对话内可自由互切且保留全部上下文。
         </p>
-        <div className="provider-grid">
-          {(snap?.presets ?? []).map((p) => {
+        <div className="provider-mode-tabs" role="tablist" aria-label="接入方式">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authTab === 'subscription'}
+            className={authTab === 'subscription' ? 'active' : ''}
+            onClick={() => switchAuthTab('subscription')}
+          >
+            <Terminal size={13} />
+            <span>官方订阅（免 API Key）</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authTab === 'api'}
+            className={authTab === 'api' ? 'active' : ''}
+            onClick={() => switchAuthTab('api')}
+          >
+            <KeyRound size={13} />
+            <span>API 服务商 / 本地</span>
+          </button>
+        </div>
+        <div className={'provider-grid' + (authTab === 'subscription' ? ' sub-grid' : '')}>
+          {(authTab === 'subscription' ? subPresets : apiPresets).map((p) => {
             const exists = snap?.providers.find((x) => x.id === p.id)
+            const probe = p.cliEngine ? subProbes[p.cliEngine] : undefined
+            const subStateText = exists?.ready
+              ? probe?.loggedIn
+                ? '已启用 · 已登录'
+                : '已启用'
+              : probe?.loggedIn
+                ? '本机已登录'
+                : probe?.installed
+                  ? '已安装 · 待登录'
+                  : '未安装 CLI'
+            const apiStateText = exists?.ready ? '已配置' : p.id === 'ollama' ? '本地免 Key' : '未配置'
             return (
               <button
                 type="button"
@@ -325,11 +454,77 @@ function ModelSettings() {
                 onClick={() => applyPreset(p.id)}
               >
                 <strong>{p.name}</strong>
-                <small>{exists?.ready ? '已配置' : p.id === 'ollama' ? '本地免 Key' : '未配置'}</small>
+                <small>{authTab === 'subscription' ? subStateText : apiStateText}</small>
               </button>
             )
           })}
         </div>
+        {isSubscription && (
+          <div className="subscription-status-card">
+            <div className="spread">
+              <div>
+                <strong>{selectedPreset?.subscriptionPlan || '官方 CLI 订阅'}</strong>
+                <small className="sub-card-meta">
+                  {activeProbe
+                    ? activeProbe.installed
+                      ? `${activeProbe.loggedIn ? '已登录' : '待登录'}${activeProbe.account ? ' · ' + activeProbe.account : ''}${activeProbe.version ? ' · ' + activeProbe.version : ''}`
+                      : '未检测到本机 CLI'
+                    : detectingSubs
+                      ? '正在检测本机 CLI 与订阅登录态…'
+                      : '点击右侧按钮检测本机 CLI 状态'}
+                </small>
+              </div>
+              <Badge
+                tone={
+                  activeProbe?.ok
+                    ? 'green'
+                    : activeProbe?.installed
+                      ? 'amber'
+                      : 'gray'
+                }
+              >
+                {detectingSubs && !activeProbe
+                  ? '检测中'
+                  : activeProbe?.ok
+                    ? '订阅就绪'
+                    : activeProbe?.installed
+                      ? '待登录'
+                      : '未安装'}
+              </Badge>
+            </div>
+            <div className="sub-card-actions">
+              <button
+                type="button"
+                className="subtle small"
+                disabled={detectingSubs}
+                onClick={() => void detectSubscriptions()}
+              >
+                <RefreshCw size={12} className={detectingSubs ? 'spin' : ''} />
+                <span>重新检测</span>
+              </button>
+              <button
+                type="button"
+                className="subtle small"
+                disabled={launchingLogin}
+                onClick={() => void launchSubscriptionLogin()}
+              >
+                <Terminal size={12} />
+                <span>打开官方登录终端</span>
+              </button>
+              {selectedPreset?.installCommand && (
+                <button
+                  type="button"
+                  className="bare small"
+                  title={'复制安装命令：' + selectedPreset.installCommand}
+                  onClick={() => void c.copy(selectedPreset.installCommand!)}
+                >
+                  <Copy size={12} />
+                  <span>复制安装命令</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -337,40 +532,60 @@ function ModelSettings() {
           }}
         >
           <Field name="服务商名称">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="如 My OpenAI Proxy" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="如 Claude Code 订阅 / My OpenAI Proxy" />
           </Field>
-          <Field name="协议类型">
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="openai_compat">OpenAI 兼容 (/chat/completions)</option>
-              <option value="anthropic">Anthropic Claude (/v1/messages)</option>
-              <option value="ollama">Ollama 本地（免 API Key）</option>
-            </select>
-          </Field>
-          <Field name="Base URL">
-            <input
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.openai.com/v1"
-              spellCheck={false}
-            />
-          </Field>
-          <Field name={savedForSelected?.hasKey ? `API Key（已保存 ${savedForSelected.keyPreview}，留空保留）` : 'API Key'}>
-            <input
-              aria-label="模型 API Key"
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              autoCapitalize="off"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={kind === 'ollama' ? '本地服务可留空' : 'sk-… / anthropic-key'}
-            />
-          </Field>
+          {isSubscription ? (
+            <Field
+              name="官方 CLI 命令或可执行路径"
+              note={
+                selectedPreset?.installCommand
+                  ? `官方安装：${selectedPreset.installCommand} · 登录：${selectedPreset.loginCommand || ''}`
+                  : '填写本机官方 CLI 命令名或完整可执行文件路径'
+              }
+            >
+              <input
+                value={cliCommand}
+                onChange={(e) => setCliCommand(e.target.value)}
+                placeholder="agy / claude / codex / gemini / opencode"
+                spellCheck={false}
+              />
+            </Field>
+          ) : (
+            <>
+              <Field name="协议类型">
+                <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <option value="openai_compat">OpenAI 兼容 (/chat/completions)</option>
+                  <option value="anthropic">Anthropic Claude (/v1/messages)</option>
+                  <option value="ollama">Ollama 本地（免 API Key）</option>
+                </select>
+              </Field>
+              <Field name="Base URL">
+                <input
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://api.openai.com/v1"
+                  spellCheck={false}
+                />
+              </Field>
+              <Field name={savedForSelected?.hasKey ? `API Key（已保存 ${savedForSelected.keyPreview}，留空保留）` : 'API Key'}>
+                <input
+                  aria-label="模型 API Key"
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={kind === 'ollama' ? '本地服务可留空' : 'sk-… / anthropic-key'}
+                />
+              </Field>
+            </>
+          )}
           <Field name="默认模型 ID">
             <input
               value={modelInput}
               onChange={(e) => setModelInput(e.target.value)}
-              placeholder="gpt-6.3-astra / claude-sonnet-5-5 / gemini-4-neon / deepseek-v4-pro"
+              placeholder="gemini-4-neon / claude-sonnet-4-6 / gpt-5.4 / deepseek-chat"
               spellCheck={false}
             />
           </Field>
@@ -378,12 +593,12 @@ function ModelSettings() {
             <input
               value={modelsText}
               onChange={(e) => setModelsText(e.target.value)}
-              placeholder="gpt-6.3-astra, gpt-6.2-sol"
+              placeholder="claude-opus-4-6, claude-sonnet-4-6"
               spellCheck={false}
             />
           </Field>
           <Field
-            name="上下文窗口覆盖（tokens，0 或留空则优先使用服务商 API 规格）"
+            name="上下文窗口覆盖（tokens，0 或留空则优先使用服务商规格）"
             note={(() => {
               const ov = Math.round(Number(contextWindow) || 0)
               const map = savedForSelected?.modelContextWindows
@@ -395,7 +610,7 @@ function ModelSettings() {
                   ? '手动覆盖'
                   : fromApi && fromApi >= 4096
                     ? '来自服务商 API'
-                    : '内置 2026 模型表，测试连接时自动同步 API 规格'
+                    : '内置 2026 模型表'
               return `当前识别：${formatTokens(resolved)} tokens（${src}）`
             })()}
           >
@@ -409,21 +624,33 @@ function ModelSettings() {
             />
           </Field>
           <div className="row-buttons" style={{ justifyContent: 'flex-end' }}>
-            <button
-              className="subtle small"
-              type="button"
-              disabled={checking || fetching || !baseUrl.trim()}
-              onClick={() => void fetchRemoteModels()}
-            >
-              {fetching ? (
-                <>
-                  <Spinner />
-                  拉取中
-                </>
-              ) : (
-                '拉取远端最新模型'
-              )}
-            </button>
+            {!isSubscription && (
+              <button
+                className="subtle small"
+                type="button"
+                disabled={checking || fetching || !baseUrl.trim()}
+                onClick={() => void fetchRemoteModels()}
+              >
+                {fetching ? (
+                  <>
+                    <Spinner />
+                    拉取中
+                  </>
+                ) : (
+                  '拉取远端最新模型'
+                )}
+              </button>
+            )}
+            {isSubscription && (
+              <button
+                className="subtle small"
+                type="button"
+                disabled={checking || !cliCommand.trim()}
+                onClick={() => void saveAndTest(true, true)}
+              >
+                直接保存启用
+              </button>
+            )}
             {savedForSelected && (
               <button
                 className="bare small"
@@ -434,12 +661,18 @@ function ModelSettings() {
                 移除配置
               </button>
             )}
-            <button className="primary small" type="submit" disabled={checking || !baseUrl.trim()}>
+            <button
+              className="primary small"
+              type="submit"
+              disabled={checking || (isSubscription ? !cliCommand.trim() : !baseUrl.trim())}
+            >
               {checking ? (
                 <>
                   <Spinner />
                   验证中
                 </>
+              ) : isSubscription ? (
+                '验证订阅并启用'
               ) : (
                 '验证并启用'
               )}
@@ -453,7 +686,11 @@ function ModelSettings() {
         </form>
         <div className="hint">
           <Lock size={16} />
-          <span>密钥通过系统加密（Windows DPAPI / AES-GCM）存储在本机数据库，不参与同步。</span>
+          <span>
+            {isSubscription
+              ? '官方订阅直接调用本机官方 CLI 的官方 OAuth 登录态，OmniCore 不读取或代理你的账号密码，也不加收任何中转费用。'
+              : '密钥通过系统加密（Windows DPAPI / AES-GCM）存储在本机数据库，不参与同步。'}
+          </span>
         </div>
       </section>
       {!!snap?.providers.length && (
@@ -463,6 +700,8 @@ function ModelSettings() {
             {snap.providers.flatMap((p) =>
               (p.models.length ? p.models : [p.defaultModel]).filter(Boolean).map((m) => {
                 const active = snap.activeProviderId === p.id && snap.activeModel === m
+                const kindLabel =
+                  p.kind === 'cli_subscription' ? '官方订阅' : p.kind === 'ollama' ? '本地' : 'API'
                 return (
                   <button
                     key={p.id + ':' + m}
@@ -472,7 +711,9 @@ function ModelSettings() {
                     {active ? <Sparkles /> : <Zap />}
                     <span>
                       <strong>{m}</strong>
-                      <small>{p.name}</small>
+                      <small>
+                        {p.name} · {kindLabel}
+                      </small>
                     </span>
                     {active && <Check />}
                   </button>

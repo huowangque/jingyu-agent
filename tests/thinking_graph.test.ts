@@ -255,6 +255,8 @@ test('long 50-step session summarizes Flowchart/MindMap and wraps full Flowchart
   assert.ok(flowSum.nodes.length >= 6 && flowSum.nodes.length <= 8, `Got ${flowSum.nodes.length} summary nodes`)
   assert.ok(flowSum.width < 1250, `Summary flowchart too wide: ${flowSum.width}`)
   assert.ok(flowSum.nodes.some((n) => n.status === 'error'))
+  const sumResult = flowSum.nodes.find((n) => n.kind === 'result')
+  assert.equal(sumResult?.badge, '31 项产出', 'Summary result badge must deduplicate repeated file edits (1 file + 30 commands)')
   for (let i = 0; i < flowSum.nodes.length; i += 1) {
     for (let j = i + 1; j < flowSum.nodes.length; j += 1) {
       assert.equal(rectsOverlap(flowSum.nodes[i], flowSum.nodes[j]), false)
@@ -264,6 +266,8 @@ test('long 50-step session summarizes Flowchart/MindMap and wraps full Flowchart
   const flowFull = buildFlowchartLayout({ message: msg, promptText: '创建蜘蛛独轮车动画', detailLevel: 'full' })
   assert.equal(flowFull.stats.isSummarized, false)
   assert.ok(flowFull.width < 2200, `Full multi-row flowchart should wrap cleanly, got ${flowFull.width}`)
+  const fullResult = flowFull.nodes.find((n) => n.kind === 'result')
+  assert.equal(fullResult?.badge, '31 项产出', 'Full result badge must deduplicate repeated file edits (1 file + 30 commands)')
   for (let i = 0; i < flowFull.nodes.length; i += 1) {
     for (let j = i + 1; j < flowFull.nodes.length; j += 1) {
       assert.equal(rectsOverlap(flowFull.nodes[i], flowFull.nodes[j]), false)

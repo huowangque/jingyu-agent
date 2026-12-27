@@ -1,33 +1,31 @@
 export const faces = [
-  ['whale', '灵核', 'indigo', 'indigo-soft'],
-  ['fox', '研策', 'terracotta', 'terracotta-soft'],
-  ['panda', '架构', 'indigo', 'indigo-soft'],
+  ['whale', '灵核', 'slate', 'slate-soft'],
+  ['fox', '研策', 'indigo', 'indigo-soft'],
+  ['panda', '架构', 'teal', 'teal-soft'],
   ['bunny', '文书', 'plum', 'plum-soft'],
-  ['cat', '洞察', 'teal', 'teal-soft'],
+  ['cat', '洞察', 'sage', 'sage-soft'],
   ['penguin', '运维', 'slate', 'slate-soft'],
-  ['bear', '工程', 'sage', 'sage-soft'],
-  ['jelly', '探索', 'rose', 'rose-soft'],
-  ['star', '枢纽', 'amber', 'amber-soft'],
+  ['bear', '工程', 'amber', 'amber-soft'],
+  ['jelly', '探索', 'terracotta', 'terracotta-soft'],
+  ['star', '枢纽', 'indigo', 'indigo-soft'],
 ] as const
 
 // The avatar is a visual emblem only. It never grants access to another identity's data.
 export function Face({ avatar = 'whale', size = 36 }: { avatar?: string; size?: number }) {
-  const [kind, , tone = 'indigo', box = 'indigo-soft'] =
+  const [kind, , tone = 'slate', box = 'slate-soft'] =
     faces.find((f) => f[0] === avatar) ?? faces[0]
   const common = { width: size, height: size }
   const bg = `var(--oc-hue-${box})`
   const accent = `var(--oc-hue-${tone})`
-  const fg = accent
 
   if (kind === 'whale')
     return (
       <span className="team-face m3-emblem brand-face" style={common} aria-hidden="true">
         <svg viewBox="0 0 64 64" focusable="false">
-          <rect x="2" y="2" width="60" height="60" rx="15" fill="var(--md-sys-color-primary-container)" />
-          <rect x="13" y="13" width="19" height="38" rx="6" fill="var(--md-sys-color-primary)" />
-          <rect x="36" y="13" width="15" height="17" rx="5" fill="var(--oc-hue-sage)" opacity="0.92" />
-          <rect x="36" y="34" width="15" height="17" rx="5" fill="var(--oc-hue-indigo)" opacity="0.9" />
-          <circle cx="22.5" cy="24" r="3" fill="var(--md-sys-color-on-primary)" />
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--md-sys-color-primary)" />
+          <circle cx="32" cy="32" r="16" fill="none" stroke="var(--md-sys-color-on-primary)" strokeWidth="3.6" />
+          <path d="M22.5 41.5 L41.5 22.5" stroke="var(--md-sys-color-on-primary)" strokeWidth="3.6" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="4.2" fill="var(--md-sys-color-primary)" stroke="var(--md-sys-color-on-primary)" strokeWidth="2.8" />
         </svg>
       </span>
     )
@@ -35,67 +33,70 @@ export function Face({ avatar = 'whale', size = 36 }: { avatar?: string; size?: 
   return (
     <span className="team-face m3-emblem" style={common} aria-hidden="true">
       <svg viewBox="0 0 64 64" focusable="false">
-        <rect x="2" y="2" width="60" height="60" rx="18" fill={bg} />
+        <rect
+          x="2.5"
+          y="2.5"
+          width="59"
+          height="59"
+          rx="14"
+          fill={bg}
+          stroke="var(--md-sys-color-outline-variant)"
+          strokeWidth="1.5"
+        />
 
         {kind === 'fox' && (
-          <g>
-            <polygon points="32,14 50,46 14,46" fill={fg} opacity="0.22" />
-            <polygon points="32,20 44,44 20,44" fill={accent} />
-            <circle cx="32" cy="37" r="4.2" fill={bg} />
+          <g fill="none" stroke={accent} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="32,16 48,45 16,45" />
+            <circle cx="32" cy="36" r="3.2" fill={accent} stroke="none" />
           </g>
         )}
         {kind === 'panda' && (
-          <g>
-            <rect x="15" y="15" width="15" height="15" rx="5" fill={accent} />
-            <rect x="34" y="15" width="15" height="15" rx="5" fill={fg} opacity="0.28" />
-            <rect x="15" y="34" width="15" height="15" rx="5" fill={fg} opacity="0.28" />
-            <rect x="34" y="34" width="15" height="15" rx="5" fill={accent} opacity="0.65" />
+          <g fill="none" stroke={accent} strokeWidth="3">
+            <rect x="17" y="17" width="12" height="12" rx="3" fill={accent} />
+            <rect x="35" y="17" width="12" height="12" rx="3" />
+            <rect x="17" y="35" width="12" height="12" rx="3" />
+            <rect x="35" y="35" width="12" height="12" rx="3" opacity="0.55" />
           </g>
         )}
         {kind === 'bunny' && (
-          <g>
-            <rect x="17" y="13" width="30" height="38" rx="9" fill={fg} opacity="0.18" />
-            <rect x="23" y="22" width="18" height="4" rx="2" fill={accent} />
-            <rect x="23" y="31" width="13" height="3.5" rx="1.75" fill={fg} opacity="0.7" />
-            <rect x="23" y="39" width="16" height="3.5" rx="1.75" fill={fg} opacity="0.5" />
+          <g stroke={accent} strokeWidth="3.2" strokeLinecap="round">
+            <line x1="20" y1="22" x2="44" y2="22" />
+            <line x1="20" y1="32" x2="38" y2="32" />
+            <line x1="20" y1="42" x2="32" y2="42" opacity="0.65" />
           </g>
         )}
         {kind === 'cat' && (
-          <g>
-            <path d="M12 32 Q32 13 52 32 Q32 51 12 32 Z" fill={fg} opacity="0.2" />
-            <circle cx="32" cy="32" r="8" fill={accent} />
-            <circle cx="34.5" cy="29.5" r="2.3" fill={bg} />
+          <g fill="none" stroke={accent} strokeWidth="3.2">
+            <path d="M14 32 Q32 16 50 32 Q32 48 14 32 Z" />
+            <circle cx="32" cy="32" r="5" fill={accent} stroke="none" />
           </g>
         )}
         {kind === 'penguin' && (
-          <g>
-            <polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5" fill={fg} opacity="0.2" />
-            <polygon points="32,22 41,27 41,37 32,42 23,37 23,27" fill={accent} />
+          <g fill="none" stroke={accent} strokeWidth="3.2" strokeLinejoin="round">
+            <polygon points="32,15 47,23.5 47,40.5 32,49 17,40.5 17,23.5" />
+            <circle cx="32" cy="32" r="4.5" fill={accent} stroke="none" />
           </g>
         )}
         {kind === 'bear' && (
-          <g>
-            <circle cx="32" cy="32" r="16" fill={fg} opacity="0.18" />
-            <circle cx="32" cy="32" r="8" fill="none" stroke={accent} strokeWidth="4" />
-            <rect x="29.5" y="11" width="5" height="7" rx="2.5" fill={accent} />
-            <rect x="29.5" y="46" width="5" height="7" rx="2.5" fill={accent} />
+          <g fill="none" stroke={accent} strokeWidth="3.2" strokeLinecap="round">
+            <circle cx="32" cy="32" r="11" />
+            <path d="M32 14 V20 M32 44 V50 M14 32 H20 M44 32 H50" />
           </g>
         )}
         {kind === 'jelly' && (
-          <g>
-            <path d="M32 12 L49 32 L32 52 L15 32 Z" fill={fg} opacity="0.2" />
-            <path d="M32 20 L42 32 L32 44 L22 32 Z" fill={accent} />
-            <circle cx="32" cy="32" r="3.4" fill={bg} />
+          <g fill="none" stroke={accent} strokeWidth="3.2" strokeLinejoin="round">
+            <polygon points="32,15 48,32 32,49 16,32" />
+            <circle cx="32" cy="32" r="3.6" fill={accent} stroke="none" />
           </g>
         )}
         {kind === 'star' && (
-          <g>
-            <path d="M32 18 L32 46 M18 32 L46 32" stroke={accent} strokeWidth="2.4" strokeLinecap="round" opacity="0.6" />
-            <circle cx="32" cy="32" r="6.5" fill={accent} />
-            <circle cx="32" cy="17" r="4" fill={fg} opacity="0.52" />
-            <circle cx="47" cy="32" r="4" fill={fg} opacity="0.52" />
-            <circle cx="32" cy="47" r="4" fill={fg} opacity="0.52" />
-            <circle cx="17" cy="32" r="4" fill={fg} opacity="0.52" />
+          <g stroke={accent} strokeWidth="2.8" strokeLinecap="round">
+            <path d="M32 17 V47 M17 32 H47" opacity="0.45" />
+            <circle cx="32" cy="32" r="5.5" fill={accent} stroke="none" />
+            <circle cx="32" cy="17" r="3.2" fill={accent} stroke="none" />
+            <circle cx="47" cy="32" r="3.2" fill={accent} stroke="none" />
+            <circle cx="32" cy="47" r="3.2" fill={accent} stroke="none" />
+            <circle cx="17" cy="32" r="3.2" fill={accent} stroke="none" />
           </g>
         )}
       </svg>

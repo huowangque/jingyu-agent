@@ -1,0 +1,1220 @@
+/* Native Desktop Studio design system: architectural neutrals, hairline geometry, zero pastel clash. */
+
+:root,
+:root[data-m3-seed='graphite'] {
+  --md-sys-color-primary: #18181b;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #ececef;
+  --md-sys-color-on-primary-container: #18181b;
+  --md-sys-color-secondary: #52525b;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #ececef;
+  --md-sys-color-on-secondary-container: #18181b;
+  --md-sys-color-tertiary: #3f3f46;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-surface-dim: #f5f5f6;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f7f8;
+  --md-sys-color-surface-container: #f1f1f4;
+  --md-sys-color-surface-container-high: #e8e8ed;
+  --md-sys-color-surface-container-highest: #ffffff;
+  --md-sys-color-on-surface: #18181b;
+  --md-sys-color-on-surface-variant: #63636e;
+  --md-sys-color-outline: #a1a1aa;
+  --md-sys-color-outline-variant: #e4e4e8;
+  --md-sys-color-success: #18794e;
+  --md-sys-color-warn: #ad5700;
+  --md-sys-color-info: #2563eb;
+  --md-sys-color-error: #c62828;
+  --md-sys-color-error-container: #fef2f2;
+  --md-state-hover: rgba(24, 24, 27, 0.045);
+  --md-state-pressed: rgba(24, 24, 27, 0.08);
+  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --md-sys-elevation-2: 0 4px 12px rgba(0, 0, 0, 0.06);
+  --md-sys-elevation-3: 0 12px 32px rgba(0, 0, 0, 0.1);
+  --studio-rail: #f5f5f6;
+  --studio-rail-active: #e9e9ee;
+  --studio-code-bg: #f7f7f9;
+  --studio-inline-code-bg: #f1f1f4;
+  --studio-user-bg: #f4f4f6;
+  --studio-input-bg: #ffffff;
+  --studio-input-border: #d6d6dc;
+  --oc-hue-indigo: #334e86;
+  --oc-hue-indigo-soft: #eef2f9;
+  --oc-hue-teal: #23636b;
+  --oc-hue-teal-soft: #ecf5f6;
+  --oc-hue-amber: #8a561e;
+  --oc-hue-amber-soft: #f7f1e8;
+  --oc-hue-plum: #644572;
+  --oc-hue-plum-soft: #f3eff6;
+  --oc-hue-sage: #246348;
+  --oc-hue-sage-soft: #edf5f1;
+  --oc-hue-terracotta: #8e4532;
+  --oc-hue-terracotta-soft: #f6eeeb;
+  --oc-hue-rose: #8f3b52;
+  --oc-hue-rose-soft: #f7eef1;
+  --oc-hue-slate: #4f5561;
+  --oc-hue-slate-soft: #f0f1f4;
+  --font-editorial: var(--font);
+  --surface: var(--md-sys-color-surface);
+  --paper: var(--md-sys-color-surface-container-lowest);
+  --ink: var(--md-sys-color-on-surface);
+  --muted: var(--md-sys-color-on-surface-variant);
+  --line: var(--md-sys-color-outline-variant);
+  --accent: var(--md-sys-color-primary);
+}
+
+:root[data-m3-seed='indigo'] {
+  --md-sys-color-primary: #234b8e;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e8eef8;
+  --md-sys-color-on-primary-container: #183668;
+  --md-sys-color-secondary-container: #eaedf3;
+  --md-sys-color-on-secondary-container: #1c2433;
+  --studio-rail: #f4f6f9;
+  --studio-rail-active: #e6ebf3;
+  --md-sys-color-outline-variant: #e1e5ed;
+}
+
+:root[data-m3-seed='sage'] {
+  --md-sys-color-primary: #225943;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e7f0ec;
+  --md-sys-color-on-primary-container: #173f2f;
+  --md-sys-color-secondary-container: #eaeFEA;
+  --md-sys-color-on-secondary-container: #1b2822;
+  --md-sys-color-surface: #fafbfa;
+  --studio-rail: #f1f4f2;
+  --studio-rail-active: #e4eae6;
+  --md-sys-color-outline-variant: #dfe6e2;
+}
+
+:root[data-m3-seed='warm'] {
+  --md-sys-color-primary: #7c4220;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #f2eae2;
+  --md-sys-color-on-primary-container: #552b13;
+  --md-sys-color-secondary-container: #ede9e2;
+  --md-sys-color-on-secondary-container: #26211c;
+  --md-sys-color-surface: #faf8f4;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f4f1eb;
+  --md-sys-color-surface-container: #eeeae2;
+  --md-sys-color-surface-container-high: #e6e1d7;
+  --md-sys-color-on-surface: #1f1c18;
+  --md-sys-color-on-surface-variant: #666057;
+  --md-sys-color-outline-variant: #e4ded4;
+  --studio-rail: #f2efe9;
+  --studio-rail-active: #e6e1d7;
+  --studio-code-bg: #f4f1eb;
+  --studio-inline-code-bg: #eeeae2;
+  --studio-user-bg: #f1ede6;
+  --studio-input-border: #d6cfc3;
+}
+
+:root[data-m3-seed='cool'] {
+  --md-sys-color-primary: #1d5a63;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e6f0f2;
+  --md-sys-color-on-primary-container: #133f46;
+  --md-sys-color-secondary-container: #e9eff0;
+  --md-sys-color-on-secondary-container: #192628;
+  --studio-rail: #f3f6f7;
+  --studio-rail-active: #e5ecee;
+  --md-sys-color-outline-variant: #dfe7e9;
+}
+
+:root[data-m3-seed='plum'] {
+  --md-sys-color-primary: #5d3f6a;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #efeaf2;
+  --md-sys-color-on-primary-container: #412a4b;
+  --md-sys-color-secondary-container: #eeebf0;
+  --md-sys-color-on-secondary-container: #231c26;
+  --md-sys-color-surface: #fbfafc;
+  --studio-rail: #f4f1f6;
+  --studio-rail-active: #e9e4ed;
+  --md-sys-color-outline-variant: #e6e0ea;
+}
+
+/* Dark mode surfaces (deep architectural charcoal, crisp hairlines, zero haze) */
+:root[data-m3-mode='dark'] {
+  --md-sys-color-primary: #f4f4f6;
+  --md-sys-color-on-primary: #111113;
+  --md-sys-color-primary-container: #26262c;
+  --md-sys-color-on-primary-container: #f4f4f6;
+  --md-sys-color-secondary: #a1a1aa;
+  --md-sys-color-secondary-container: #24242a;
+  --md-sys-color-on-secondary-container: #e4e4e7;
+  --md-sys-color-surface: #161619;
+  --md-sys-color-surface-dim: #111113;
+  --md-sys-color-surface-container-lowest: #1b1b1f;
+  --md-sys-color-surface-container-low: #19191d;
+  --md-sys-color-surface-container: #202025;
+  --md-sys-color-surface-container-high: #28282f;
+  --md-sys-color-surface-container-highest: #1d1d22;
+  --md-sys-color-on-surface: #ededf0;
+  --md-sys-color-on-surface-variant: #9898a3;
+  --md-sys-color-outline: #52525d;
+  --md-sys-color-outline-variant: #28282f;
+  --md-sys-color-success: #34b27b;
+  --md-sys-color-warn: #e5993e;
+  --md-sys-color-info: #6ea8fe;
+  --md-sys-color-error: #ef6b6b;
+  --md-sys-color-error-container: rgba(239, 107, 107, 0.14);
+  --md-state-hover: rgba(255, 255, 255, 0.055);
+  --md-state-pressed: rgba(255, 255, 255, 0.09);
+  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --md-sys-elevation-2: 0 6px 16px rgba(0, 0, 0, 0.36);
+  --md-sys-elevation-3: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --studio-rail: #111113;
+  --studio-rail-active: #222228;
+  --studio-code-bg: #101013;
+  --studio-inline-code-bg: #23232a;
+  --studio-user-bg: #212127;
+  --studio-input-bg: #1b1b20;
+  --studio-input-border: #32323b;
+  --oc-hue-indigo: #8eb0e8;
+  --oc-hue-indigo-soft: rgba(142, 176, 232, 0.13);
+  --oc-hue-teal: #6cc2ca;
+  --oc-hue-teal-soft: rgba(108, 194, 202, 0.13);
+  --oc-hue-amber: #dfad67;
+  --oc-hue-amber-soft: rgba(223, 173, 103, 0.13);
+  --oc-hue-plum: #bfa1d0;
+  --oc-hue-plum-soft: rgba(191, 161, 208, 0.13);
+  --oc-hue-sage: #6ec49c;
+  --oc-hue-sage-soft: rgba(110, 196, 156, 0.13);
+  --oc-hue-terracotta: #de927c;
+  --oc-hue-terracotta-soft: rgba(222, 146, 124, 0.13);
+  --oc-hue-rose: #dd8ea4;
+  --oc-hue-rose-soft: rgba(221, 142, 164, 0.13);
+  --oc-hue-slate: #a4aab6;
+  --oc-hue-slate-soft: rgba(164, 170, 182, 0.12);
+}
+
+:root[data-m3-mode='dark'][data-m3-seed='indigo'] {
+  --md-sys-color-primary: #7da6e8;
+  --md-sys-color-on-primary: #0d1626;
+  --md-sys-color-primary-container: rgba(125, 166, 232, 0.16);
+  --md-sys-color-on-primary-container: #dbe8fc;
+  --md-sys-color-surface: #14171e;
+  --studio-rail: #101218;
+  --studio-rail-active: #1f2532;
+}
+
+:root[data-m3-mode='dark'][data-m3-seed='sage'] {
+  --md-sys-color-primary: #6ec49c;
+  --md-sys-color-on-primary: #0b1e15;
+  --md-sys-color-primary-container: rgba(110, 196, 156, 0.16);
+  --md-sys-color-on-primary-container: #d8f3e6;
+  --md-sys-color-surface: #131816;
+  --studio-rail: #0f1311;
+  --studio-rail-active: #1e2823;
+}
+
+:root[data-m3-mode='dark'][data-m3-seed='warm'] {
+  --md-sys-color-primary: #d89a6e;
+  --md-sys-color-on-primary: #1f140c;
+  --md-sys-color-primary-container: rgba(216, 154, 110, 0.16);
+  --md-sys-color-on-primary-container: #f5e5d8;
+  --md-sys-color-surface: #181512;
+  --studio-rail: #13110e;
+  --studio-rail-active: #25201b;
+  --md-sys-color-outline-variant: #2c2722;
+}
+
+:root[data-m3-mode='dark'][data-m3-seed='cool'] {
+  --md-sys-color-primary: #6cc2ca;
+  --md-sys-color-on-primary: #0a1d20;
+  --md-sys-color-primary-container: rgba(108, 194, 202, 0.16);
+  --md-sys-color-on-primary-container: #d8f1f3;
+  --md-sys-color-surface: #121719;
+  --studio-rail: #0e1214;
+  --studio-rail-active: #1c2629;
+}
+
+:root[data-m3-mode='dark'][data-m3-seed='plum'] {
+  --md-sys-color-primary: #bfa1d0;
+  --md-sys-color-on-primary: #1c1222;
+  --md-sys-color-primary-container: rgba(191, 161, 208, 0.16);
+  --md-sys-color-on-primary-container: #eee3f5;
+  --md-sys-color-surface: #17141a;
+  --studio-rail: #121015;
+  --studio-rail-active: #251f2a;
+}
+
+/* =====================================================================
+   Window Chrome: Sidebar Rail & Stage Top Bar
+   ===================================================================== */
+
+.bento-body {
+  grid-template-columns: 256px minmax(0, 1fr);
+}
+
+.bento-body.tree-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+
+.bento-tree {
+  background: var(--studio-rail);
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+  padding: 10px 10px 8px;
+}
+
+.bento-brand-text {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.bento-brand img {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.tree-new-chat {
+  height: 32px;
+  padding: 0 10px;
+  gap: 7px;
+  border-radius: 7px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.tree-new-chat:hover {
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.tree-new-project-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 7px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tree-new-project-icon:hover {
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* Flatten active sidebar items: neutral fill + crisp accent indicator, zero floating card box */
+.tree-thread-row,
+.tree-thread-item,
+.tree-workspace-item {
+  border-radius: 6px;
+  border-color: transparent;
+}
+
+.tree-thread-row.active,
+.tree-workspace-item.active {
+  background: var(--studio-rail-active);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.tree-thread-row.active::before {
+  width: 2px;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 2px;
+  background: var(--md-sys-color-primary);
+}
+
+.tree-thread-item.active,
+.tree-thread-row.active > .tree-thread-item,
+.tree-thread-row.active > .tree-thread-item.active {
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+.tree-project-toggle {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.tree-project-toggle svg:nth-of-type(2),
+.tree-workspace-section .tree-project-toggle svg:nth-of-type(2),
+.tree-groups-section .tree-project-toggle svg:nth-of-type(2),
+.tree-archive-section .tree-project-toggle svg:nth-of-type(2) {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.tree-group-row .tree-thread-item {
+  gap: 7px;
+  padding-right: 4px;
+}
+
+.tree-group-row .tree-thread-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tree-group-project-tag {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  background: var(--md-sys-color-surface-container);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* Top Stage Bar */
+.app.bento-shell .topline.bento-stage-head {
+  height: 46px;
+  min-height: 46px;
+  padding: 0 18px;
+  background: var(--md-sys-color-surface);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.stage-artifacts-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  font-size: 12px;
+}
+
+.stage-artifacts-btn.active {
+  background: var(--studio-rail-active);
+  border-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface);
+}
+
+.stage-chip-count,
+.bento-pill-count {
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  border: none;
+  font-weight: 600;
+}
+
+/* =====================================================================
+   Empty State: Authentic Native Desktop Workspace (Zero AI Clichés)
+   ===================================================================== */
+
+.focus-hero {
+  padding: 24px 28px 12vh;
+}
+
+.focus-hero-inner {
+  max-width: 680px;
+  gap: 16px;
+}
+
+.desk-masthead {
+  padding: 0 2px;
+  gap: 4px;
+}
+
+.desk-identity-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.focus-hero-title {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--md-sys-color-on-surface);
+}
+
+.desk-context-meta {
+  font-size: 12.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 400;
+}
+
+.desk-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 2px 2px 0;
+}
+
+.desk-quick-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desk-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.desk-quick-btn:hover {
+  background: var(--md-sys-color-surface-container-low);
+  border-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface);
+}
+
+.desk-shortcut-hint {
+  font-size: 11.5px;
+  color: var(--md-sys-color-outline);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.desk-shortcut-hint kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* =====================================================================
+   Tactile Command Composer
+   ===================================================================== */
+
+.compose-area,
+.thread-width {
+  max-width: 760px;
+}
+
+.focus-hero-composer .compose-area {
+  max-width: 680px;
+}
+
+.app.bento-shell .thread-input .compose-area .composer,
+.app.bento-shell .meeting-compose .composer,
+.app.bento-shell .thread-input .composer,
+.app.bento-shell .focus-hero-composer .composer,
+.app.bento-shell .composer,
+.composer {
+  border-radius: 12px;
+  border: 1px solid var(--studio-input-border);
+  background: var(--studio-input-bg);
+  box-shadow: var(--md-sys-elevation-1);
+  padding: 11px 12px 8px;
+}
+
+.app.bento-shell .thread-input .compose-area .composer:focus-within,
+.app.bento-shell .meeting-compose .composer:focus-within,
+.app.bento-shell .focus-hero-composer .composer:focus-within,
+.app.bento-shell .composer:focus-within,
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 55%, var(--studio-input-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+.composer-chip-btn,
+.composer .add-action,
+.app.bento-shell .composer .add-action {
+  border-radius: 6px;
+}
+
+.composer-chip-btn:hover,
+.composer-chip-btn.active,
+.composer .add-action:hover,
+.app.bento-shell .composer .add-action:hover {
+  background: var(--md-sys-color-surface-container);
+  border-color: transparent;
+  color: var(--md-sys-color-on-surface);
+}
+
+.composer .send {
+  border-radius: 7px;
+}
+
+/* =====================================================================
+   Editorial / Technical Conversation Stream
+   ===================================================================== */
+
+.app.bento-shell .user-bubble,
+.user-bubble {
+  background: var(--studio-user-bg);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: none;
+}
+
+.app.bento-shell .message.assistant .markdown {
+  font-size: 14.5px;
+  line-height: 1.72;
+}
+
+.app.bento-shell .message.assistant .markdown h1,
+.app.bento-shell .message.assistant .markdown h2,
+.app.bento-shell .message.assistant .markdown h3 {
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* Clean neutral inline code */
+.app.bento-shell .markdown code:not(pre code),
+.app.bento-shell .message.assistant .markdown code:not(pre code) {
+  background: var(--studio-inline-code-bg);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.87em;
+}
+
+/* Crisp engineering code blocks with non-colliding copy button */
+.app.bento-shell .markdown pre,
+.markdown pre {
+  background: var(--studio-code-bg);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 8px;
+  padding: 14px 46px 14px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  box-shadow: none;
+}
+
+.markdown pre .copy-code {
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.markdown pre .copy-code:hover {
+  border-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* Understated technical blockquote */
+.app.bento-shell .markdown blockquote,
+.app.bento-shell .message.assistant .markdown blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 2.5px solid var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: 0 6px 6px 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* Academic three-line rule tables (zero muddy header fill) */
+.app.bento-shell .markdown .table-scroll,
+.markdown .table-scroll {
+  margin: 14px 0;
+  border: none;
+  border-radius: 0;
+}
+
+.app.bento-shell .markdown table,
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--md-sys-color-on-surface);
+  border-bottom: 1.5px solid var(--md-sys-color-on-surface);
+  background: transparent;
+  font-size: 13.5px;
+}
+
+.app.bento-shell .markdown th,
+.markdown th {
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+  font-size: 12.5px;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--md-sys-color-outline);
+}
+
+.app.bento-shell .markdown td,
+.markdown td {
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+.app.bento-shell .markdown tbody tr:last-child td,
+.markdown tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Sleek single-line Thinking & Process strip (never wraps awkwardly when narrow) */
+.process-visual-card {
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.app.bento-shell .process-card-head,
+.process-card-head {
+  min-height: 36px;
+  padding: 5px 8px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.process-head-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.process-head-toggle strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.process-head-toggle small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.process-head-tools {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.process-mode-seg {
+  border-radius: 6px;
+  padding: 2px;
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.process-mode-seg button {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.process-mode-seg button.active {
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.process-expand-btn {
+  border-radius: 6px;
+}
+
+.msg-output-chip {
+  border-radius: 7px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+/* =====================================================================
+   IDE-Grade Artifacts Inspector
+   ===================================================================== */
+
+.artifacts-panel {
+  background: var(--md-sys-color-surface);
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.artifacts-head {
+  background: var(--md-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.artifacts-tabs button,
+.artifact-subtabs button {
+  border-radius: 6px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  border: 1px solid transparent;
+}
+
+.artifacts-tabs button.active,
+.artifact-subtabs button.active {
+  background: var(--studio-rail-active);
+  color: var(--md-sys-color-on-surface);
+  border-color: var(--md-sys-color-outline-variant);
+  font-weight: 600;
+}
+
+.artifact-row {
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+
+.artifact-row.active {
+  background: var(--studio-rail-active);
+  border-color: var(--md-sys-color-outline-variant);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: inset 2.5px 0 0 var(--md-sys-color-primary);
+}
+
+/* =====================================================================
+   Flush Group Discussion Header & Structured Task Ledger
+   ===================================================================== */
+
+.app.bento-shell .discussion .group-banner,
+.discussion .group-banner {
+  position: static;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  padding: 7px 18px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app.bento-shell .discussion .group-banner > button,
+.discussion .group-banner > button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+.app.bento-shell .discussion .group-banner > button:hover,
+.discussion .group-banner > button:hover {
+  background: var(--md-state-hover);
+}
+
+.group-turn-pill {
+  border-radius: 5px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+.group-tasks-panel,
+.round-tasks-card {
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  box-shadow: none;
+}
+
+.group-task-item,
+.round-task-row {
+  border-radius: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: none;
+}
+
+.group-task-status.done,
+.round-task-badge.done {
+  background: color-mix(in srgb, var(--md-sys-color-success) 12%, transparent);
+  color: var(--md-sys-color-success);
+  border-radius: 5px;
+}
+
+.group-task-open-btn,
+.round-task-open {
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.group-task-open-btn:hover,
+.round-task-open:hover {
+  background: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline);
+}
+
+/* =====================================================================
+   Native Settings Dialog & Crisp Form Inputs (Zero Muddy Fills)
+   ===================================================================== */
+
+.dialog {
+  border-radius: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--md-sys-elevation-3);
+}
+
+.dialog::backdrop {
+  background: rgba(15, 15, 18, 0.32);
+  backdrop-filter: blur(4px);
+}
+
+.dialog-title {
+  padding: 14px 18px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.settings-dialog .settings-grid > nav,
+.settings-layout,
+.settings-nav {
+  background: var(--studio-rail);
+}
+
+.settings-dialog .settings-grid > nav button {
+  border-radius: 6px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 500;
+}
+
+.settings-dialog .settings-grid > nav button:hover {
+  background: var(--md-state-hover);
+  color: var(--md-sys-color-on-surface);
+}
+
+.settings-dialog .settings-grid > nav button.chosen {
+  background: var(--studio-rail-active);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+.dialog .settings-dialog .badge.green,
+.settings-dialog .badge {
+  border-radius: 5px;
+}
+
+.dialog input:not([type='checkbox']):not([type='radio']):not([type='range']),
+.dialog select,
+.dialog textarea,
+.page input:not([type='checkbox']):not([type='radio']):not([type='range']),
+.page select,
+.page textarea {
+  border-radius: 7px;
+  border: 1px solid var(--studio-input-border);
+  background-color: var(--studio-input-bg);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: none;
+}
+
+.dialog input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+.dialog select:focus,
+.dialog textarea:focus,
+.page input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+.page select:focus,
+.page textarea:focus {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
+  outline: none;
+}
+
+/* Provider cards in Settings */
+.provider-card,
+.provider-grid button {
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: none;
+}
+
+.provider-card:hover,
+.provider-grid button:hover {
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.provider-card.active,
+.provider-grid button.active {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* Harmonized compact buttons */
+button.primary,
+.app.bento-shell button.primary,
+.dialog button.primary,
+button.subtle,
+.app.bento-shell button.subtle,
+.dialog button.subtle,
+button.soft-blue,
+.app.bento-shell button.soft-blue,
+.dialog button.soft-blue {
+  border-radius: 7px;
+}
+
+button.subtle,
+.app.bento-shell button.subtle,
+.dialog button.subtle {
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+button.subtle:hover:not(:disabled),
+.app.bento-shell button.subtle:hover:not(:disabled),
+.dialog button.subtle:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-container-low);
+  border-color: var(--md-sys-color-outline);
+}
+
+.archive-op-btn {
+  border-radius: 6px;
+  border-color: var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+}
+
+.archive-op-btn:hover {
+  background: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline);
+}
+
+.archive-op-btn.danger {
+  color: var(--md-sys-color-error);
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 34%, transparent);
+  background: var(--md-sys-color-error-container);
+}
+
+.archive-op-btn.danger:hover {
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 55%, transparent);
+}
+
+.person-actions .danger-inline {
+  color: var(--md-sys-color-error);
+}
+
+.model-pop-note {
+  padding: 5px 12px 6px;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.msg-model-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-pop-group-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.model-kind-pill {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  line-height: 1.4;
+}
+
+.model-kind-pill.sub {
+  color: var(--md-sys-color-success);
+  border-color: color-mix(in srgb, var(--md-sys-color-success) 32%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-success) 10%, transparent);
+}
+
+.provider-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  margin: 4px 0 12px;
+}
+
+.provider-mode-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.provider-mode-tabs button.active {
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.provider-grid.sub-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.subscription-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 10px 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.sub-card-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sub-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* =====================================================================
+   Responsive Refinements (Zero Orphan Wrapping at 400px Mobile)
+   ===================================================================== */
+
+@media (max-width: 860px) {
+  .bento-body,
+  .bento-body.tree-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .desk-shortcut-hint {
+    display: none;
+  }
+  .focus-hero-title {
+    font-size: 20px;
+  }
+  .app.bento-shell .composer .compose-actions,
+  .composer .compose-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .app.bento-shell .composer .tools-left,
+  .composer .tools-left {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    gap: 2px;
+  }
+  .app.bento-shell .composer .tools-right,
+  .composer .tools-right {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 2px;
+  }
+  .composer .add-action {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  .model-pick-btn {
+    max-width: 116px;
+    padding: 0 6px;
+    font-size: 11.5px;
+    min-width: 0;
+  }
+  .model-pick-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .run-config-btn {
+    padding: 0 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .context-ring-pct {
+    display: none;
+  }
+  .app.bento-shell .process-card-head,
+  .process-card-head {
+    flex-wrap: wrap;
+  }
+}

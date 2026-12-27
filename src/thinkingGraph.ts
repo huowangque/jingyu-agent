@@ -681,9 +681,10 @@ export function buildFlowchartLayout(opts: {
     (s, t) => s + (typeof t.durationMs === 'number' ? t.durationMs : 0),
     0,
   )
-  let artifactCount = 0
+  const uniqueArtifacts = new Set<string>()
   for (const t of allTraces) {
-    if (resolveTraceArtifactId(t)) artifactCount += 1
+    const aid = resolveTraceArtifactId(t)
+    if (aid) uniqueArtifacts.add(aid)
   }
 
   if (useSummary) {
@@ -715,7 +716,7 @@ export function buildFlowchartLayout(opts: {
   } else if (hasTools) {
     const totalSteps = timeline.length
     totalDurationMs = 0
-    artifactCount = 0
+    uniqueArtifacts.clear()
     for (const group of timeline) {
       const phase = inferStepPhase(group.step, totalSteps, group.traces, group.thinking)
       const isStepThinking = loading && activeThinkingStep === group.step
@@ -752,7 +753,7 @@ export function buildFlowchartLayout(opts: {
           if (typeof t.durationMs === 'number') totalDurationMs += t.durationMs
           const head = summarizeTraceHeader(t.name, t.args, t.output)
           const artId = resolveTraceArtifactId(t)
-          if (artId) artifactCount += 1
+          if (artId) uniqueArtifacts.add(artId)
           const built = buildToolNodeDetail(t)
           const st = mapTraceStatus(t.status)
           return {
@@ -822,7 +823,7 @@ export function buildFlowchartLayout(opts: {
     })
   }
 
-  const result = summarizeResult(message, loading, artifactCount)
+  const result = summarizeResult(message, loading, uniqueArtifacts.size)
   const resultNode: ProcessNode = {
     id: 'result',
     kind: 'result',

@@ -27,6 +27,7 @@ import { Dialog, Empty, Field, Icon, Switch } from './ui'
 import {
   uid,
   clip,
+  rows,
   newRecord,
   defaultCommon,
   defaultSoul,
@@ -89,6 +90,11 @@ function CompanyList({ archive = false, compact = false }: { archive?: boolean; 
           </span>
           {current === r.id && <Check size={16} />}
         </button>
+        {!archive && (
+          <Icon label={'归档' + r.data.name} onClick={() => c.archiveGroup(r.id)}>
+            <Archive />
+          </Icon>
+        )}
         <Icon label={'管理' + r.data.name} onClick={() => c.company('group', r.id)}>
           <Pencil />
         </Icon>
@@ -199,7 +205,49 @@ function CompanyList({ archive = false, compact = false }: { archive?: boolean; 
         已归档群聊 <span>{rooms.length}</span>
       </div>
       <div className="company-items">
-        {rooms.map(renderRoom)}
+        {rooms.map((r) => {
+          const members = r.data.members.map((id) => w.people.find((p) => p.id === id))
+          const roundCount = rows(w.all, 'round').filter((rd) => rd.scope === r.id).length
+          return (
+            <div className="person-line archive-item-line" key={r.id}>
+              <button
+                type="button"
+                className="person-choice"
+                aria-label={'查看群聊 ' + r.data.name}
+                onClick={() => c.company('group', r.id)}
+              >
+                <Stack avatars={members.map((p) => p?.profile.avatar ?? 'whale')} />
+                <span>
+                  <strong>{r.data.name}</strong>
+                  <small>
+                    {r.data.kind === 'project' ? w.projectName(r.data.projectId) + ' · ' : '跨项目 · '}
+                    {members.map((p) => p?.profile.name || '已删除助理').join('、')} · {roundCount} 轮
+                  </small>
+                </span>
+              </button>
+              <div className="archive-row-actions">
+                <button
+                  type="button"
+                  className="archive-op-btn"
+                  aria-label={'恢复群聊 ' + r.data.name}
+                  onClick={() => void c.restoreGroup(r.id, false)}
+                >
+                  <RotateCcw size={13} />
+                  恢复
+                </button>
+                <button
+                  type="button"
+                  className="archive-op-btn danger"
+                  aria-label={'彻底删除群聊 ' + r.data.name}
+                  onClick={() => c.deleteArchivedGroup(r.id, { returnToArchive: true })}
+                >
+                  <Trash2 size={13} />
+                  删除
+                </button>
+              </div>
+            </div>
+          )
+        })}
         {!rooms.length && <p className="subtext">没有已归档的群聊。</p>}
       </div>
     </>
@@ -740,13 +788,13 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const validIds =
+    groupKind === 'project'
+      ? ids.filter((id) => candidatePeople.some((p) => p.id === id))
+      : ids
   const save = async (e?: FormEvent, archived = false) => {
     e?.preventDefault()
     if (busy) return
-    const validIds =
-      groupKind === 'project'
-        ? ids.filter((id) => candidatePeople.some((p) => p.id === id))
-        : ids
     if (!name.trim() || (!archived && (validIds.length < 2 || validIds.length > 8))) {
       setError(
         groupKind === 'project'
@@ -787,7 +835,7 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
       setBusy(false)
     }
   }
-  if (w.activePeople.length < 2)
+  if (!old && w.activePeople.length < 2)
     return (
       <Empty icon={UserRoundPlus} title="还需要一位助理" desc="两位以上的助理就能开始讨论。">
         <button className="primary" onClick={() => c.company('assistant')}>
@@ -950,25 +998,30 @@ function RoomEditor({ edit, defaultKind }: { edit?: string; defaultKind?: 'proje
       </p>
       {error && <p className="error">{error}</p>}
       <div className="person-actions">
-        {old && !old.data.archived && (
-          <button
-            type="button"
-            className="bare small"
-            onClick={() =>
-              c.setModal({
-                type: 'confirm',
-                title: '归档讨论群',
-                body: '保留群记录，随时可以恢复。',
-                ok: '归档',
-                run: () => void save(undefined, true),
-              })
-            }
-          >
-            <Archive />
-            归档
-          </button>
+        {old && (
+          <div className="person-actions-left">
+            {!old.data.archived ? (
+              <button
+                type="button"
+                className="bare small"
+                onClick={() => c.archiveGroup(old.id)}
+              >
+                <Archive />
+                归档
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="bare small danger-inline"
+                onClick={() => c.deleteArchivedGroup(old.id, { returnToArchive: true })}
+              >
+                <Trash2 />
+                彻底删除
+              </button>
+            )}
+          </div>
         )}
-        <button className="primary" disabled={busy || !name.trim() || ids.length < 2} type="submit">
+        <button className="primary" disabled={busy || !name.trim() || validIds.length < 2} type="submit">
           {old ? (old.data.archived ? '恢复讨论群' : '保存群设置') : '创建讨论群'}
         </button>
       </div>

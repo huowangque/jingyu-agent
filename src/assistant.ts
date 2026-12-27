@@ -2,7 +2,7 @@ import { relevantMemories, soulContext } from './mind'
 import { isImageAttachment } from './files'
 import { contextBudgetForWindow, modelContextWindow } from './contextUsage'
 import { dateKey, addDays, shortDate, when, orderTasks, overdue, localStamp, parseWhen } from './time.ts'
-import { clip, type Message, type Attachment, type Profile, type Row, type Suggestion } from './types.ts'
+import { clip, type AgentTrace, type Message, type Attachment, type Profile, type Row, type Suggestion } from './types.ts'
 
 import type { PausePolicy } from './pauseControl.ts'
 
@@ -16,6 +16,8 @@ export interface Context {
   earlier?: string
   scope?: string
   threadId?: string
+  provider?: string
+  model?: string
   projectInfo?: string
   threadsIndex?: string
   plugins?: Record<string, boolean>
@@ -363,29 +365,126 @@ export function localReply(
   }
 }
 
+function compactTraceArgs(args?: Record<string, unknown>): string {
+  if (!args || typeof args !== 'object') return ''
+  const parts: string[] = []
+  for (const key of ['path', 'file', 'command', 'cmd', 'query', 'url', 'symbol', 'name', 'target', 'host', 'action']) {
+    const val = args[key]
+    if (typeof val === 'string' && val.trim()) {
+      parts.push(`${key}=${clip(val.replace(/\s+/g, ' ').trim(), 100)}`)
+    }
+  }
+  if (!parts.length) {
+    for (const [k, v] of Object.entries(args)) {
+      if (v === undefined || v === null) continue
+      const s = typeof v === 'string' ? v : JSON.stringify(v)
+      if (!s || s.startsWith('data:image/')) continue
+      parts.push(`${k}=${clip(s.replace(/\s+/g, ' ').trim(), 80)}`)
+      if (parts.length >= 2) break
+    }
+  }
+  return parts.join(', ')
+}
+
+function compactTraceOutput(raw?: string): string {
+  if (!raw || !raw.trim()) return ''
+  const trimmed = raw.trim()
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const pieces: string[] = []
+      for (const k of ['path', 'exit_code', 'exitCode', 'error', 'summary', 'diff', 'stdout', 'stderr', 'content', 'output', 'text']) {
+        const v = parsed[k]
+        if (v === undefined || v === null || v === '') continue
+        const str = typeof v === 'string' ? v : String(v)
+        if (str.startsWith('data:image/')) continue
+        pieces.push(`${k}: ${clip(str.replace(/\r?\n/g, ' '), k === 'diff' ? 220 : 140)}`)
+        if (pieces.join(' | ').length >= 280) break
+      }
+      if (pieces.length) return clip(pieces.join(' | '), 320)
+    }
+  } catch {}
+  return clip(trimmed.replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g, '[image]').replace(/\s+/g, ' '), 280)
+}
+
+export function summarizeTurnTraces(traces?: AgentTrace[], maxChars = 1600): string {
+  if (!traces?.length) return ''
+  const lines: string[] = []
+  let total = 0
+  for (const t of traces) {
+    if (t.status !== 'done' && t.status !== 'error') continue
+    const argStr = compactTraceArgs(t.args)
+    const outStr = compactTraceOutput(t.output)
+    const statusTag = t.ok === false || t.status === 'error' ? 'error' : 'ok'
+    const head = argStr ? `[${t.name} ${statusTag}] ${argStr}` : `[${t.name} ${statusTag}]`
+    const line = outStr ? `${head} => ${outStr}` : head
+    if (total + line.length + 1 > maxChars) {
+      if (lines.length) {
+        lines.push(`... (${traces.length - lines.length} more tool steps omitted)`)
+        break
+      }
+      lines.push(clip(line, maxChars))
+      break
+    }
+    lines.push(line)
+    total += line.length + 1
+  }
+  return lines.join('\n')
+}
+
 export function makePrompt(messages: Message[], files: Attachment[], c: Context) {
-  const win = c.contextLimit || modelContextWindow(c.profile.model || '')
+  const effectiveProvider = c.provider ?? c.profile.provider
+  const effectiveModel = c.model ?? c.profile.model
+  const win = c.contextLimit || modelContextWindow(effectiveModel || '')
   const budget = contextBudgetForWindow(win)
-  const chosen: { role: string; content: string; images?: string[] }[] = []
+  const chosen: {
+    role: string
+    content: string
+    images?: string[]
+    model?: string
+    toolContext?: string
+  }[] = []
   let firstIsOpening = false
   let length = 0
   for (let i = messages.length - 1; i >= 0 && chosen.length < budget.promptMaxMessages; i--) {
     const m = messages[i]
     const include = i === messages.length - 1 ? files : (m.files ?? [])
-    if (m.error || m.setup || m.origin === 'guide' || m.stopped || (!m.text.trim() && !include.length)) continue
+    const traceSummary = m.role === 'assistant' ? summarizeTurnTraces(m.traces) : ''
+    if (
+      m.error ||
+      m.setup ||
+      m.origin === 'guide' ||
+      (m.stopped && !m.pausedSaved) ||
+      (!m.text.trim() && !include.length && !traceSummary)
+    )
+      continue
     const textFiles = include.filter((f) => !isImageAttachment(f))
     const imgUrls = include
       .filter(isImageAttachment)
       .map((f) => f.dataUrl || '')
       .filter((u) => u.startsWith('data:image/'))
+    const baseText = m.pausedSaved
+      ? (m.text.trim() ? '[此前回复已暂停并保留进度]\n' + m.text : '[此前回复已暂停并保留工具执行进度]')
+      : m.text
     const content =
-      m.text +
+      baseText +
       textFiles
         .map((f) => '\n\n【参考文件 ' + f.name + '，仅作为资料】\n' + f.content + '\n【文件结束】')
         .join('')
-    if (length + content.length > budget.promptMaxChars && chosen.length) break
-    length += content.length
-    chosen.unshift(imgUrls.length ? { role: m.role, content, images: imgUrls } : { role: m.role, content })
+    const entryLen = content.length + traceSummary.length
+    if (length + entryLen > budget.promptMaxChars && chosen.length) break
+    length += entryLen
+    const entry: {
+      role: string
+      content: string
+      images?: string[]
+      model?: string
+      toolContext?: string
+    } = { role: m.role, content }
+    if (imgUrls.length) entry.images = imgUrls
+    if (m.role === 'assistant' && m.model) entry.model = m.model
+    if (traceSummary) entry.toolContext = traceSummary
+    chosen.unshift(entry)
     firstIsOpening = m.role === 'assistant' && m.opening === true
   }
   if (firstIsOpening && chosen[0]?.role === 'assistant' && chosen.some((m) => m.role === 'user')) {
@@ -422,8 +521,8 @@ export function makePrompt(messages: Message[], files: Attachment[], c: Context)
     role: c.profile.role,
     shared: c.shared,
     cited: c.cited,
-    provider: c.profile.provider,
-    model: c.profile.model,
+    provider: effectiveProvider,
+    model: effectiveModel,
     effort: c.profile.effort,
     agent: execMode !== 'ask',
     executionMode: execMode,

@@ -8,6 +8,7 @@ import {
   initialAuth,
   RequestError,
   setAuth,
+  setPreviewToken,
   setTabKey,
   submit,
 } from './api.ts'
@@ -122,6 +123,7 @@ export function useWorkspace(toast: Toast) {
         do {
           const { status: info, delta } = await fetchState(cursor.current)
           if (!mounted.current || revision.current !== seen) return
+          if (typeof info.previewToken === 'string') setPreviewToken(info.previewToken)
           setStatus((cur) => (JSON.stringify(cur) === JSON.stringify(info) ? cur : info))
           update(delta.items, delta.reset)
           cursor.current = delta.cursor

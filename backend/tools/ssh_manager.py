@@ -10,10 +10,12 @@ import json
 import re
 import shlex
 import stat
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import paramiko
 
@@ -189,10 +191,84 @@ class SSHManager:
     """Stores encrypted SSH host profiles and runs Paramiko commands/SFTP safely."""
 
     STORE_KEY = "ssh_hosts_v1"
+    POOL_TTL_SECONDS = 120.0
 
     def __init__(self, store: Store) -> None:
         self.store = store
         self.known_hosts_path = self.store.data_dir / "ssh_known_hosts"
+        self._pool_lock = threading.RLock()
+        self._pool: dict[str, tuple[str, paramiko.SSHClient, float]] = {}
+
+    def _host_sig(self, h: SSHHost) -> str:
+        raw = json.dumps(h.to_secret_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()[:16]
+
+    def _evict_host(self, host_id: str) -> None:
+        with self._pool_lock:
+            entry = self._pool.pop(host_id, None)
+        if entry is not None:
+            try:
+                entry[1].close()
+            except Exception:
+                pass
+
+    def close(self) -> None:
+        """Close all pooled SSH connections cleanly."""
+        with self._pool_lock:
+            entries = list(self._pool.values())
+            self._pool.clear()
+        for _sig, cli, _ts in entries:
+            try:
+                cli.close()
+            except Exception:
+                pass
+
+    @contextmanager
+    def _lease_client(self, h: SSHHost, timeout: float = 15.0) -> Iterator[paramiko.SSHClient]:
+        sig = self._host_sig(h)
+        now = time.monotonic()
+        client: paramiko.SSHClient | None = None
+        with self._pool_lock:
+            entry = self._pool.pop(h.id, None)
+        if entry is not None:
+            e_sig, e_cli, e_ts = entry
+            get_tr = getattr(e_cli, "get_transport", None)
+            tr = get_tr() if callable(get_tr) else None
+            if e_sig == sig and (now - e_ts) < self.POOL_TTL_SECONDS and tr is not None and tr.is_active():
+                client = e_cli
+            else:
+                try:
+                    e_cli.close()
+                except Exception:
+                    pass
+        if client is None:
+            client, _ = self._connect_sync(h, timeout=timeout)
+        broken = False
+        try:
+            yield client
+        except Exception:
+            broken = True
+            raise
+        finally:
+            get_tr = getattr(client, "get_transport", None)
+            tr = get_tr() if callable(get_tr) else None
+            if not broken and tr is not None and tr.is_active():
+                replaced: paramiko.SSHClient | None = None
+                with self._pool_lock:
+                    prev = self._pool.get(h.id)
+                    if prev is not None and prev[1] is not client:
+                        replaced = prev[1]
+                    self._pool[h.id] = (sig, client, time.monotonic())
+                if replaced is not None:
+                    try:
+                        replaced.close()
+                    except Exception:
+                        pass
+            else:
+                try:
+                    client.close()
+                except Exception:
+                    pass
 
     def _load_all(self) -> dict[str, SSHHost]:
         raw = self.store.local_get_secret_json(self.STORE_KEY)
@@ -260,27 +336,33 @@ class SSHManager:
 
         hosts[hid] = SSHHost.from_dict(merged)
         self._save_all(hosts)
+        self._evict_host(hid)
         return self.list_public()
 
     def remove_host(self, host_id: str) -> list[dict[str, Any]]:
+        hid = host_id.strip()
         hosts = self._load_all()
-        hosts.pop(host_id.strip(), None)
+        hosts.pop(hid, None)
         self._save_all(hosts)
+        self._evict_host(hid)
         return self.list_public()
 
     def toggle_host(self, host_id: str, enabled: bool) -> list[dict[str, Any]]:
+        hid = host_id.strip()
         hosts = self._load_all()
-        h = hosts.get(host_id.strip())
+        h = hosts.get(hid)
         if not h:
             raise ValueError("未找到指定的 SSH 服务器")
         h.enabled = bool(enabled)
         self._save_all(hosts)
+        self._evict_host(hid)
         return self.list_public()
 
     def reset_host_key(self, host_id: str) -> bool:
         h = self.get_host(host_id)
         if not h:
             raise ValueError("未找到指定的 SSH 服务器")
+        self._evict_host(h.id)
         if not self.known_hosts_path.exists():
             return False
         hk = paramiko.HostKeys()
@@ -387,21 +469,74 @@ class SSHManager:
         return h
 
     def _exec_sync(self, h: SSHHost, command: str, cwd: str | None, timeout: int) -> dict[str, Any]:
-        client, _ = self._connect_sync(h, timeout=15.0)
-        try:
+        with self._lease_client(h, timeout=15.0) as client:
             target_dir = (cwd or "").strip() or h.default_dir.strip()
             full_cmd = f"cd {shlex.quote(target_dir)} && {command}" if target_dir else command
-            _, stdout, stderr = client.exec_command(full_cmd, timeout=float(timeout))
-            out = _clip_bytes(stdout.read())
-            err = _clip_bytes(stderr.read())
-            code = stdout.channel.recv_exit_status()
-            return {"host": h.id, "exitCode": code, "stdout": out, "stderr": err, "cwd": target_dir}
-        finally:
-            client.close()
+            get_tr = getattr(client, "get_transport", None)
+            transport = get_tr() if callable(get_tr) else None
+            if transport is None:
+                _, stdout, stderr = client.exec_command(full_cmd, timeout=float(timeout))
+                out = _clip_bytes(stdout.read())
+                err = _clip_bytes(stderr.read())
+                code = stdout.channel.recv_exit_status()
+                return {"host": h.id, "exitCode": code, "stdout": out, "stderr": err, "cwd": target_dir}
+            if not transport.is_active():
+                raise ConnectionError("SSH transport is not active")
+            channel = transport.open_session(timeout=15.0)
+            try:
+                channel.exec_command(full_cmd)
+                deadline = time.monotonic() + float(timeout)
+                out_chunks = bytearray()
+                err_chunks = bytearray()
+                max_buf = MAX_REMOTE_OUTPUT_CHARS * 4 + 4096
+                timed_out = False
+                # Concurrently drain stdout and stderr to prevent SSH channel buffer deadlocks.
+                while True:
+                    progressed = False
+                    while channel.recv_ready():
+                        data = channel.recv(16384)
+                        if not data:
+                            break
+                        if len(out_chunks) < max_buf:
+                            out_chunks.extend(data)
+                        progressed = True
+                    while channel.recv_stderr_ready():
+                        data = channel.recv_stderr(16384)
+                        if not data:
+                            break
+                        if len(err_chunks) < max_buf:
+                            err_chunks.extend(data)
+                        progressed = True
+                    if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+                        break
+                    if time.monotonic() >= deadline:
+                        timed_out = True
+                        break
+                    if not progressed:
+                        time.sleep(0.02)
+                if timed_out:
+                    channel.close()
+                    return {
+                        "host": h.id,
+                        "exitCode": -1,
+                        "stdout": _clip_bytes(bytes(out_chunks)),
+                        "stderr": (_clip_bytes(bytes(err_chunks)) + f"\nExecution timed out after {timeout}s").strip(),
+                        "cwd": target_dir,
+                        "timedOut": True,
+                    }
+                code = channel.recv_exit_status()
+                return {
+                    "host": h.id,
+                    "exitCode": code,
+                    "stdout": _clip_bytes(bytes(out_chunks)),
+                    "stderr": _clip_bytes(bytes(err_chunks)),
+                    "cwd": target_dir,
+                }
+            finally:
+                channel.close()
 
     def _list_dir_sync(self, h: SSHHost, remote_path: str) -> dict[str, Any]:
-        client, _ = self._connect_sync(h, timeout=15.0)
-        try:
+        with self._lease_client(h, timeout=15.0) as client:
             sftp = client.open_sftp()
             try:
                 path = (remote_path or "").strip() or h.default_dir.strip() or "."
@@ -422,12 +557,9 @@ class SSHManager:
                 return {"host": h.id, "path": path, "count": len(entries), "entries": entries}
             finally:
                 sftp.close()
-        finally:
-            client.close()
 
     def _read_file_sync(self, h: SSHHost, remote_path: str, start_line: int, end_line: int) -> dict[str, Any]:
-        client, _ = self._connect_sync(h, timeout=15.0)
-        try:
+        with self._lease_client(h, timeout=15.0) as client:
             sftp = client.open_sftp()
             try:
                 with sftp.open(remote_path, "rb") as rf:
@@ -448,12 +580,9 @@ class SSHManager:
                 }
             finally:
                 sftp.close()
-        finally:
-            client.close()
 
     def _write_file_sync(self, h: SSHHost, remote_path: str, content: str) -> dict[str, Any]:
-        client, _ = self._connect_sync(h, timeout=15.0)
-        try:
+        with self._lease_client(h, timeout=15.0) as client:
             sftp = client.open_sftp()
             try:
                 data = content.encode("utf-8")
@@ -462,12 +591,9 @@ class SSHManager:
                 return {"ok": True, "host": h.id, "path": remote_path, "bytes": len(data)}
             finally:
                 sftp.close()
-        finally:
-            client.close()
 
     def _transfer_sync(self, h: SSHHost, direction: str, local_path: Path, remote_path: str) -> dict[str, Any]:
-        client, _ = self._connect_sync(h, timeout=15.0)
-        try:
+        with self._lease_client(h, timeout=15.0) as client:
             sftp = client.open_sftp()
             try:
                 if direction == "upload":
@@ -491,8 +617,6 @@ class SSHManager:
                 }
             finally:
                 sftp.close()
-        finally:
-            client.close()
 
     def prompt_index(self) -> str:
         active = self.list_enabled()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -12,9 +13,89 @@ from .store import Store
 
 PROVIDER_PRESETS: list[dict[str, Any]] = [
     {
+        "id": "sub_antigravity",
+        "name": "Google Antigravity 订阅",
+        "kind": "cli_subscription",
+        "authMode": "subscription",
+        "cliEngine": "antigravity",
+        "cliCommand": "agy",
+        "subscriptionPlan": "Google Antigravity（Free / AI Pro / Ultra / Workspace）",
+        "installCommand": (
+            "irm https://antigravity.google/cli/install.ps1 | iex"
+            if sys.platform == "win32"
+            else "curl -fsSL https://antigravity.google/cli/install.sh | sh"
+        ),
+        "loginCommand": "agy login",
+        "baseUrl": "",
+        "models": ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-pro-orchestrator"],
+        "defaultModel": "gemini-4-neon",
+        "requiresKey": False,
+    },
+    {
+        "id": "sub_claude",
+        "name": "Claude Code 订阅",
+        "kind": "cli_subscription",
+        "authMode": "subscription",
+        "cliEngine": "claude",
+        "cliCommand": "claude",
+        "subscriptionPlan": "Claude Pro / Max 官方订阅",
+        "installCommand": "npm install -g @anthropic-ai/claude-code",
+        "loginCommand": "claude auth login",
+        "baseUrl": "",
+        "models": ["claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5"],
+        "defaultModel": "claude-sonnet-4-6",
+        "requiresKey": False,
+    },
+    {
+        "id": "sub_codex",
+        "name": "OpenAI Codex 订阅",
+        "kind": "cli_subscription",
+        "authMode": "subscription",
+        "cliEngine": "codex",
+        "cliCommand": "codex",
+        "subscriptionPlan": "ChatGPT Plus / Pro / Team 官方订阅",
+        "installCommand": "npm install -g @openai/codex",
+        "loginCommand": "codex login",
+        "baseUrl": "",
+        "models": ["gpt-5.4", "gpt-5.3-codex", "o3", "o4-mini"],
+        "defaultModel": "gpt-5.4",
+        "requiresKey": False,
+    },
+    {
+        "id": "sub_gemini",
+        "name": "Google Gemini 订阅",
+        "kind": "cli_subscription",
+        "authMode": "subscription",
+        "cliEngine": "gemini",
+        "cliCommand": "gemini",
+        "subscriptionPlan": "Google AI Pro / Ultra / Google 账号",
+        "installCommand": "npm install -g @google/gemini-cli",
+        "loginCommand": "gemini",
+        "baseUrl": "",
+        "models": ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+        "defaultModel": "gemini-2.5-pro",
+        "requiresKey": False,
+    },
+    {
+        "id": "sub_opencode",
+        "name": "OpenCode 订阅桥接",
+        "kind": "cli_subscription",
+        "authMode": "subscription",
+        "cliEngine": "opencode",
+        "cliCommand": "opencode",
+        "subscriptionPlan": "多厂商官方订阅统一 CLI",
+        "installCommand": "npm install -g opencode-ai",
+        "loginCommand": "opencode auth login",
+        "baseUrl": "",
+        "models": ["anthropic/claude-sonnet-4-6", "openai/gpt-5.4", "google/gemini-2.5-pro"],
+        "defaultModel": "anthropic/claude-sonnet-4-6",
+        "requiresKey": False,
+    },
+    {
         "id": "openai",
         "name": "OpenAI",
         "kind": "openai_compat",
+        "authMode": "api",
         "baseUrl": "https://api.openai.com/v1",
         "models": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.4", "gpt-5.4-mini"],
         "defaultModel": "gpt-6.2-sol",
@@ -24,6 +105,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "id": "anthropic",
         "name": "Anthropic Claude",
         "kind": "anthropic",
+        "authMode": "api",
         "baseUrl": "https://api.anthropic.com",
         "models": ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
         "defaultModel": "claude-sonnet-5-5",
@@ -33,6 +115,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "id": "gemini",
         "name": "Google Gemini",
         "kind": "openai_compat",
+        "authMode": "api",
         "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
         "models": [
             "gemini-4-carbon",
@@ -49,6 +132,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "id": "deepseek",
         "name": "DeepSeek",
         "kind": "openai_compat",
+        "authMode": "api",
         "baseUrl": "https://api.deepseek.com/v1",
         "models": ["deepseek-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"],
         "defaultModel": "deepseek-flash",
@@ -58,6 +142,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "id": "ollama",
         "name": "Ollama 本地",
         "kind": "ollama",
+        "authMode": "api",
         "baseUrl": "http://127.0.0.1:11434/v1",
         "models": ["qwen3:14b", "deepseek-r1:14b", "llama4:scout"],
         "defaultModel": "qwen3:14b",
@@ -67,6 +152,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "id": "custom",
         "name": "自定义兼容接口",
         "kind": "openai_compat",
+        "authMode": "api",
         "baseUrl": "",
         "models": [],
         "defaultModel": "",
@@ -190,7 +276,7 @@ def model_context_window(
 class ProviderConfig:
     id: str
     name: str
-    kind: str  # "openai_compat" | "anthropic" | "ollama"
+    kind: str  # "openai_compat" | "anthropic" | "ollama" | "cli_subscription"
     base_url: str
     api_key: str = ""
     models: list[str] = field(default_factory=list)
@@ -198,9 +284,15 @@ class ProviderConfig:
     enabled: bool = True
     context_window: int = 0
     model_context_windows: dict[str, int] = field(default_factory=dict)
+    cli_engine: str = ""
+    cli_command: str = ""
 
     def is_ready(self) -> bool:
-        if not self.enabled or not self.base_url.strip():
+        if not self.enabled:
+            return False
+        if self.kind == "cli_subscription":
+            return bool((self.cli_engine or self.cli_command).strip())
+        if not self.base_url.strip():
             return False
         if self.kind == "ollama":
             return True
@@ -222,6 +314,8 @@ class ProviderConfig:
             "ready": self.is_ready(),
             "contextWindow": int(self.context_window or 0),
             "modelContextWindows": dict(self.model_context_windows),
+            "cliEngine": self.cli_engine,
+            "cliCommand": self.cli_command,
         }
         if include_key:
             out["apiKey"] = self.api_key
@@ -247,6 +341,8 @@ class ProviderConfig:
             enabled=bool(raw.get("enabled", True)),
             context_window=cw,
             model_context_windows=_sanitize_context_windows(raw.get("modelContextWindows") or raw.get("model_context_windows")),
+            cli_engine=str(raw.get("cliEngine", raw.get("cli_engine", ""))).strip().lower(),
+            cli_command=str(raw.get("cliCommand", raw.get("cli_command", ""))).strip(),
         )
 
 
@@ -407,6 +503,8 @@ class ConfigManager:
             enabled=bool(payload.get("enabled", True)),
             context_window=cw,
             model_context_windows=merged_cw,
+            cli_engine=str(payload.get("cliEngine") or (existing.cli_engine if existing else "") or (preset.get("cliEngine", "") if preset else "")).strip().lower(),
+            cli_command=str(payload.get("cliCommand") or (existing.cli_command if existing else "") or (preset.get("cliCommand", "") if preset else "")).strip(),
         )
         if existing:
             items = [cfg if p.id == pid else p for p in items]
@@ -452,16 +550,21 @@ class ConfigManager:
         session_key: str = "",
     ) -> tuple[ProviderConfig | None, str]:
         raw = self._load_raw_providers()
-        target_id = provider_id.strip() or str(raw.get("activeProviderId") or "")
+        req_pid = provider_id.strip()
+        active_pid = str(raw.get("activeProviderId") or "")
+        target_id = req_pid or active_pid
         cfg = self.get_provider(target_id) if target_id else None
-        if cfg is None:
+        fell_back = False
+        if cfg is None or (req_pid and not cfg.is_ready() and not session_key.strip()):
             for item in raw.get("providers", []):
                 cand = ProviderConfig.from_dict(item)
                 if cand.is_ready():
                     cfg = cand
+                    fell_back = bool(req_pid and cand.id != req_pid)
                     break
         if cfg is None and self._env_override:
             cfg = self._env_override
+            fell_back = bool(req_pid and cfg.id != req_pid)
         if cfg is None and session_key.strip():
             # Ephemeral key fallback without persisting to disk.
             preset = PRESET_MAP["openai"]
@@ -493,9 +596,9 @@ class ConfigManager:
             )
         if cfg is None:
             return None, ""
-        chosen_model = model.strip()
-        if not chosen_model:
-            chosen_model = str(raw.get("activeModel") or cfg.default_model or (cfg.models[0] if cfg.models else ""))
+        chosen_model = "" if fell_back else model.strip()
+        if not chosen_model and cfg.id == active_pid:
+            chosen_model = str(raw.get("activeModel") or "")
         if not chosen_model:
             chosen_model = cfg.default_model or (cfg.models[0] if cfg.models else "")
         return cfg, chosen_model

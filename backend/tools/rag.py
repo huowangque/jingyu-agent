@@ -194,12 +194,18 @@ class RAGManager:
         )
         self._st_model: Any = None
         self._st_name: str = ""
+        self._vec_cache: tuple[np.ndarray, list[str], dict[int, tuple[np.ndarray, np.ndarray]]] | None = None
         self._init_schema()
+
+    def _invalidate_cache(self) -> None:
+        self._vec_cache = None
 
     def _init_schema(self) -> None:
         with self._lock:
             cur = self._conn.cursor()
             cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute("PRAGMA synchronous=NORMAL")
+            cur.execute("PRAGMA busy_timeout=15000")
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS rag_files (
@@ -291,6 +297,7 @@ class RAGManager:
             self._conn.execute("DELETE FROM rag_chunks")
             self._conn.execute("DELETE FROM rag_files")
             self._conn.commit()
+            self._invalidate_cache()
         return self.status()
 
     def _embed_local_hash(self, texts: list[str]) -> np.ndarray:
@@ -450,6 +457,8 @@ class RAGManager:
                     removed += 1
             if removed:
                 self._conn.commit()
+            if indexed or removed:
+                self._invalidate_cache()
             total_chunks = int(self._conn.execute("SELECT COUNT(*) FROM rag_chunks").fetchone()[0])
 
         dur = int((time.monotonic() - t0) * 1000)
@@ -463,6 +472,38 @@ class RAGManager:
 
     async def index_directory(self, directory: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(self._index_directory_sync, directory)
+
+    def _load_vec_cache_locked(self) -> tuple[np.ndarray, list[str], dict[int, tuple[np.ndarray, np.ndarray]]]:
+        """Cache chunk IDs, lowercased paths, and dimension-grouped float32 matrices for BLAS search."""
+        if self._vec_cache is not None:
+            return self._vec_cache
+        rows = self._conn.execute("SELECT id, file_path, vec FROM rag_chunks").fetchall()
+        if not rows:
+            empty = (np.zeros(0, dtype=np.int64), [], {})
+            self._vec_cache = empty
+            return empty
+        ids_list: list[int] = []
+        paths_lower: list[str] = []
+        by_dim: dict[int, tuple[list[int], list[np.ndarray]]] = {}
+        for idx, r in enumerate(rows):
+            ids_list.append(int(r["id"]))
+            paths_lower.append(str(r["file_path"]).lower())
+            v = np.frombuffer(r["vec"], dtype=np.float32)
+            dim = int(v.shape[0])
+            bucket = by_dim.get(dim)
+            if bucket is None:
+                bucket = ([], [])
+                by_dim[dim] = bucket
+            bucket[0].append(idx)
+            bucket[1].append(v)
+        grouped: dict[int, tuple[np.ndarray, np.ndarray]] = {
+            dim: (np.asarray(idxs, dtype=np.int64), np.vstack(vecs))
+            for dim, (idxs, vecs) in by_dim.items()
+            if vecs
+        }
+        cache = (np.asarray(ids_list, dtype=np.int64), paths_lower, grouped)
+        self._vec_cache = cache
+        return cache
 
     def _search_sync(self, query: str, top_k: int = 6, path_filter: str = "") -> list[dict[str, Any]]:
         q = query.strip()
@@ -493,37 +534,42 @@ class RAGManager:
                 except sqlite3.OperationalError:
                     pass
 
-            all_rows = self._conn.execute(
-                "SELECT id, file_path, doc_type, page, start_line, end_line, content, vec FROM rag_chunks"
-            ).fetchall()
+            chunk_ids, paths_lower, grouped = self._load_vec_cache_locked()
 
-        if not all_rows:
+        if chunk_ids.size == 0:
             return []
 
-        filtered = [r for r in all_rows if not pf or pf in str(r["file_path"]).lower()]
-        if not filtered:
-            return []
+        if pf:
+            allowed_mask = np.fromiter((pf in p for p in paths_lower), dtype=bool, count=len(paths_lower))
+            if not np.any(allowed_mask):
+                return []
+        else:
+            allowed_mask = None
 
-        # 2. Dense vector cosine similarity ranking
+        # 2. Vectorized dense cosine similarity ranking (single BLAS matvec)
         try:
             q_vec = self._embed_texts([q], cfg)[0]
         except Exception:
             q_vec = self._embed_local_hash([q])[0]
 
-        q_dim = q_vec.shape[0]
-        vec_scores: list[tuple[float, int]] = []
-        row_map: dict[int, sqlite3.Row] = {}
-        for r in filtered:
-            cid = int(r["id"])
-            row_map[cid] = r
-            v = np.frombuffer(r["vec"], dtype=np.float32)
-            if v.shape[0] == q_dim:
-                score = float(np.dot(q_vec, v))
-            else:
-                score = 0.0
-            vec_scores.append((score, cid))
-        vec_scores.sort(key=lambda x: -x[0])
-        vec_ranks = {cid: idx for idx, (_, cid) in enumerate(vec_scores[:30])}
+        q_dim = int(q_vec.shape[0])
+        vec_ranks: dict[int, int] = {}
+        if q_dim in grouped:
+            row_idxs, mat = grouped[q_dim]
+            if allowed_mask is not None:
+                sub_mask = allowed_mask[row_idxs]
+                row_idxs = row_idxs[sub_mask]
+                mat = mat[sub_mask]
+            if row_idxs.size > 0:
+                scores = mat @ q_vec
+                take = min(30, int(scores.shape[0]))
+                if take < scores.shape[0]:
+                    top_local = np.argpartition(-scores, take - 1)[:take]
+                    top_local = top_local[np.argsort(-scores[top_local], kind="stable")]
+                else:
+                    top_local = np.argsort(-scores, kind="stable")
+                for rank, li in enumerate(top_local):
+                    vec_ranks[int(chunk_ids[int(row_idxs[int(li)])])] = rank
 
         # 3. Reciprocal Rank Fusion (k=60)
         k = 60.0
@@ -538,9 +584,25 @@ class RAGManager:
             fused.append((s, cid))
         fused.sort(key=lambda x: -x[0])
 
+        top_pairs = fused[:top_k]
+        if not top_pairs:
+            return []
+
+        # 4. Fetch full text payload only for the final top_k chunks
+        wanted_ids = [cid for _, cid in top_pairs]
+        placeholders = ",".join("?" for _ in wanted_ids)
+        with self._lock:
+            detail_rows = self._conn.execute(
+                f"SELECT id, file_path, doc_type, page, start_line, end_line, content FROM rag_chunks WHERE id IN ({placeholders})",
+                wanted_ids,
+            ).fetchall()
+        row_map = {int(r["id"]): r for r in detail_rows}
+
         out: list[dict[str, Any]] = []
-        for score, cid in fused[:top_k]:
-            r = row_map[cid]
+        for score, cid in top_pairs:
+            r = row_map.get(cid)
+            if r is None:
+                continue
             cite = _format_citation(r["file_path"], r["doc_type"], int(r["page"]), int(r["start_line"]), int(r["end_line"]))
             out.append(
                 {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -618,13 +619,82 @@ class LLMClient:
     def __init__(self, timeout: float = 180.0, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.timeout = timeout
         self.transport = transport
+        self._shared_http: httpx.AsyncClient | None = None
+        self._shared_http_loop: int = 0
+        self._shared_http2: httpx2.AsyncClient | None = None
+        self._shared_http2_loop: int = 0
+
+    @staticmethod
+    def _current_loop_id() -> int:
+        try:
+            return id(asyncio.get_running_loop())
+        except RuntimeError:
+            return 0
 
     def _make_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             timeout=httpx.Timeout(self.timeout, connect=20.0),
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
             follow_redirects=True,
             transport=self.transport,
         )
+
+    def _get_pooled_http(self) -> tuple[httpx.AsyncClient, httpx.AsyncClient | None]:
+        """Return (client, owned_to_close). Pooled clients reuse TCP/TLS keep-alive across ReAct steps."""
+        if self.transport is not None:
+            cli = self._make_client()
+            return cli, cli
+        lid = self._current_loop_id()
+        if self._shared_http is not None and not self._shared_http.is_closed and self._shared_http_loop == lid and lid != 0:
+            return self._shared_http, None
+        cli = self._make_client()
+        if lid != 0:
+            self._shared_http = cli
+            self._shared_http_loop = lid
+            return cli, None
+        return cli, cli
+
+    def _get_pooled_http2(self) -> tuple[httpx2.AsyncClient, httpx2.AsyncClient | None]:
+        """Return a pooled httpx2 client for Anthropic SDK to prevent per-step socket leaks."""
+        if self.transport is not None:
+            cli2 = httpx2.AsyncClient(
+                transport=_HttpxToHttpx2Transport(self.transport),
+                timeout=httpx2.Timeout(self.timeout, connect=20.0),
+            )
+            return cli2, cli2
+        lid = self._current_loop_id()
+        if self._shared_http2 is not None and not self._shared_http2.is_closed and self._shared_http2_loop == lid and lid != 0:
+            return self._shared_http2, None
+        cli2 = httpx2.AsyncClient(
+            timeout=httpx2.Timeout(self.timeout, connect=20.0),
+            limits=httpx2.Limits(max_keepalive_connections=16, max_connections=40),
+        )
+        if lid != 0:
+            self._shared_http2 = cli2
+            self._shared_http2_loop = lid
+            return cli2, None
+        return cli2, cli2
+
+    async def aclose(self) -> None:
+        """Close pooled HTTP clients cleanly during server shutdown."""
+        if self._shared_http is not None:
+            cli = self._shared_http
+            self._shared_http = None
+            self._shared_http_loop = 0
+            if not cli.is_closed:
+                try:
+                    await cli.aclose()
+                except Exception:
+                    pass
+        if self._shared_http2 is not None:
+            cli2 = self._shared_http2
+            self._shared_http2 = None
+            self._shared_http2_loop = 0
+            if not cli2.is_closed:
+                try:
+                    await cli2.aclose()
+                except Exception:
+                    pass
 
     def build_chat_model(
         self,
@@ -653,22 +723,17 @@ class LLMClient:
                 streaming=True,
                 stream_usage=True,
             )
-            if self.transport is not None:
-                cli2 = httpx2.AsyncClient(
-                    transport=_HttpxToHttpx2Transport(self.transport),
-                    timeout=httpx2.Timeout(self.timeout, connect=20.0),
-                )
-                llm.__dict__["_async_client"] = anthropic.AsyncAnthropic(
-                    api_key=provider.api_key or "missing",
-                    base_url=base_url,
-                    max_retries=0,
-                    timeout=self.timeout,
-                    http_client=cli2,
-                )
-                return llm, cli2
-            return llm, None
+            cli2, owned2 = self._get_pooled_http2()
+            llm.__dict__["_async_client"] = anthropic.AsyncAnthropic(
+                api_key=provider.api_key or "missing",
+                base_url=base_url,
+                max_retries=0,
+                timeout=self.timeout,
+                http_client=cli2,
+            )
+            return llm, owned2
 
-        async_client = self._make_client()
+        async_client, owned_http = self._get_pooled_http()
         kwargs: dict[str, Any] = {
             "model": model,
             "api_key": provider.api_key or "ollama",
@@ -685,7 +750,7 @@ class LLMClient:
                 kwargs["reasoning_effort"] = "high" if effort == "max" else effort
             if prompt_cache_key and _supports_openai_prompt_cache_key(provider):
                 kwargs["extra_body"] = {"prompt_cache_key": prompt_cache_key}
-        return _ReasoningChatOpenAI(**kwargs), async_client
+        return _ReasoningChatOpenAI(**kwargs), owned_http
 
     async def stream_chat(
         self,
@@ -697,6 +762,32 @@ class LLMClient:
         emit: EmitFn | None = None,
         tool_choice: str | None = None,
     ) -> LLMResult:
+        if provider.kind == "cli_subscription":
+            from .subscription_cli import run_subscription_turn
+
+            sys_parts = [str(m.get("content") or "") for m in messages if m.get("role") == "system"]
+            conv_msgs = [m for m in messages if m.get("role") in ("user", "assistant")]
+            try:
+                out = await run_subscription_turn(
+                    provider,
+                    model,
+                    conv_msgs,
+                    system_prompt="\n\n".join(p for p in sys_parts if p.strip()),
+                    exec_mode="ask",
+                    allow_tools=False,
+                    emit=emit,
+                )
+            except Exception as exc:
+                raise LLMError(str(exc)) from exc
+            return LLMResult(
+                text=str(out.get("final_text") or ""),
+                thinking=str(out.get("thinking") or ""),
+                input_tokens=int(out.get("input_tokens") or 0),
+                output_tokens=int(out.get("output_tokens") or 0),
+                cached_tokens=int(out.get("cached_tokens") or 0),
+                model=model,
+            )
+
         lc_messages = dict_messages_to_lc(messages)
         for attempt in range(2):
             include_optional = attempt == 0
@@ -766,6 +857,17 @@ class LLMClient:
         raise LLMError(f"{provider.name} 请求失败")
 
     async def test_provider(self, provider: ProviderConfig, model: str = "") -> dict[str, Any]:
+        if provider.kind == "cli_subscription":
+            from .subscription_cli import inspect_subscription, resolve_cli_engine
+
+            info = await inspect_subscription(resolve_cli_engine(provider), provider.cli_command)
+            return {
+                "ok": bool(info.get("ok")),
+                "models": provider.models,
+                "contextWindows": {},
+                "subscription": info,
+                "message": str(info.get("message") or ""),
+            }
         if not provider.base_url:
             return {"ok": False, "models": [], "message": "请填写 Base URL"}
         if provider.kind != "ollama" and provider.id in ("openai", "anthropic", "deepseek", "gemini") and not provider.api_key:

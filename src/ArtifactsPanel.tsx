@@ -38,21 +38,9 @@ import {
   type PreviewKind,
   type SnippetArtifact,
 } from './artifacts'
-import { parseDiffLines } from './traceFormat'
-import { Icon, Markdown, Spinner } from './ui'
+import { Icon, Markdown, Spinner, DiffCodeView } from './ui'
 
-export function DiffCodeView({ text, className = '' }: { text: string; className?: string }) {
-  const lines = useMemo(() => parseDiffLines(text), [text])
-  return (
-    <div className={'diff-code' + (className ? ' ' + className : '')} role="region" aria-label="代码差异视图">
-      {lines.map((line, i) => (
-        <div className={'diff-line ' + line.kind} key={i}>
-          {line.text || ' '}
-        </div>
-      ))}
-    </div>
-  )
-}
+export { DiffCodeView }
 
 function NumberedCodeView({ text }: { text: string }) {
   const lines = useMemo(() => text.replace(/\r\n/g, '\n').split('\n'), [text])

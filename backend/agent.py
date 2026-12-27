@@ -341,11 +341,24 @@ def _format_user_messages(raw_messages: list[dict[str, Any]], files: list[dict[s
         if role not in ("user", "assistant"):
             continue
         text = str(m.get("text") if "text" in m else m.get("content") or "")
+        tool_ctx = str(m.get("toolContext") or "").strip() if role == "assistant" else ""
+        if role == "assistant" and tool_ctx:
+            prefix = f"<prior_tool_activity>\n{tool_ctx}\n</prior_tool_activity>"
+            text = f"{prefix}\n\n{text}" if text.strip() else prefix
         raw_imgs = m.get("images")
         msg_imgs = _dedupe_image_urls(raw_imgs) if isinstance(raw_imgs, list) else []
         if role == "assistant" and not text:
             continue
         if role == "user" and not text and not msg_imgs:
+            continue
+        if out and out[-1]["role"] == role:
+            # Merge adjacent same-role turns so strict-alternation providers (Anthropic/Gemini/Reasoner) stay valid.
+            prev_text = str(out[-1].get("content") or "")
+            if text:
+                out[-1]["content"] = (prev_text + "\n\n" + text) if prev_text else text
+            if role == "user" and msg_imgs:
+                prev_imgs = out[-1].get("images") if isinstance(out[-1].get("images"), list) else []
+                out[-1]["images"] = _dedupe_image_urls([*prev_imgs, *msg_imgs])
             continue
         entry: dict[str, Any] = {"role": role, "content": text}
         if role == "user" and msg_imgs:
@@ -934,6 +947,86 @@ def _describe_planned_tools(pending: list[dict[str, Any]]) -> list[str]:
     return out
 
 
+def _compact_messages_for_budget(
+    messages: list[BaseMessage],
+    tool_schemas: list[dict[str, Any]] | None,
+    ctx_limit: int,
+    *,
+    trigger_ratio: float = 0.82,
+    target_ratio: float = 0.72,
+    keep_recent: int = 6,
+) -> tuple[list[BaseMessage], int]:
+    """Micro-compact older oversized ToolMessage payloads only when nearing context window limit."""
+    if ctx_limit < 8192 or len(messages) <= keep_recent + 1:
+        return messages, 0
+    est = _estimate_request_tokens(_lc_messages_to_estimate_dicts(messages), tool_schemas)
+    threshold = int(ctx_limit * trigger_ratio)
+    if est < threshold:
+        return messages, 0
+
+    target = int(ctx_limit * target_ratio)
+    out = list(messages)
+    compacted = 0
+    cutoff = max(1, len(out) - keep_recent)
+    for idx in range(1, cutoff):
+        if est <= target:
+            break
+        msg = out[idx]
+        if not isinstance(msg, ToolMessage):
+            continue
+        raw_text = _extract_content_text(msg.content)
+        if len(raw_text) <= 900 or raw_text.startswith("[已自动精简早期工具输出"):
+            continue
+        head = raw_text[:420].rstrip()
+        tail = raw_text[-220:].lstrip()
+        stub = (
+            f"[已自动精简早期工具输出：原长 {len(raw_text)} 字符；如需完整细节请重新读取]\n"
+            f"{head}\n...\n{tail}"
+        )
+        saved = max(0, _estimate_text_tokens(raw_text) - _estimate_text_tokens(stub))
+        out[idx] = ToolMessage(
+            content=stub,
+            tool_call_id=msg.tool_call_id,
+            name=msg.name,
+            additional_kwargs=dict(msg.additional_kwargs or {}),
+        )
+        est = max(0, est - saved)
+        compacted += 1
+    return out, compacted
+
+
+def _tool_call_signature(name: str, args: dict[str, Any]) -> str:
+    try:
+        raw = json.dumps(args, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        raw = str(args)
+    return f"{name}:{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]}"
+
+
+def _apply_loop_guard(
+    fail_streak: dict[str, int],
+    name: str,
+    args: dict[str, Any],
+    ok: bool,
+    output: str,
+    threshold: int = 3,
+) -> str:
+    """Detect repeated identical tool failures and append a deterministic steering hint."""
+    sig = _tool_call_signature(name, args)
+    if ok:
+        fail_streak.pop(sig, None)
+        return output
+    count = fail_streak.get(sig, 0) + 1
+    fail_streak[sig] = count
+    if count >= threshold:
+        return (
+            output
+            + f"\n[LOOP_GUARD] 该完全相同的工具调用 ({name}) 已连续失败 {count} 次。"
+            + "请停止以相同参数重试，先检查根因、改用其他工具/参数或向用户明确说明阻塞情况。"
+        )
+    return output
+
+
 def _build_react_graph(
     *,
     llm_client: LLMClient,
@@ -957,6 +1050,7 @@ def _build_react_graph(
     pause_mode = str(policy["mode"])
     milestone_steps = int(policy["milestoneSteps"])
     pause_slot: dict[str, Any] = {"meta": None}
+    fail_streak: dict[str, int] = {}
 
     def _node_ctx(writer: Callable[[Any], None]) -> ToolContext:
         async def _emit(evt: dict[str, Any]) -> None:
@@ -1101,6 +1195,18 @@ def _build_react_graph(
                     keep_images=4,
                     strip_images=strip_images,
                 )
+                prepared_msgs, compacted_n = _compact_messages_for_budget(
+                    prepared_msgs,
+                    tool_schemas if tools_enabled else None,
+                    ctx_limit,
+                )
+                if compacted_n > 0 and attempt == 0:
+                    writer(
+                        {
+                            "thinking": f"上下文接近窗口上限，已自动精简 {compacted_n} 条早期工具输出以保持长程执行连续性。\n",
+                            "step": state["step"] + 1,
+                        }
+                    )
                 if provider.kind == "anthropic" and include_optional:
                     prepared_msgs = _apply_anthropic_cache_control(prepared_msgs)
                 chat_model, owned_client = llm_client.build_chat_model(
@@ -1329,11 +1435,12 @@ def _build_react_graph(
                     clean_out, img_url = _extract_tool_image(out)
                     clean_out = _clip(clean_out)
                     dur = int((time.monotonic() - t0) * 1000)
+                    _apply_loop_guard(fail_streak, name, args, True, clean_out)
                     trace.update({"status": "done", "ok": True, "output": clean_out, "durationMs": dur})
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
-                    out = f"ERROR: {exc}"
+                    out = _apply_loop_guard(fail_streak, name, args, False, f"ERROR: {exc}")
                     dur = int((time.monotonic() - t0) * 1000)
                     trace.update({"status": "error", "ok": False, "output": out, "durationMs": dur})
                 writer({"tool_result": dict(trace)})
@@ -1441,11 +1548,12 @@ def _build_react_graph(
                 clean_out, img_url = _extract_tool_image(out)
                 clean_out = _clip(clean_out)
                 dur = int((time.monotonic() - t0) * 1000)
+                _apply_loop_guard(fail_streak, name, args, True, clean_out)
                 trace.update({"status": "done", "ok": True, "output": clean_out, "durationMs": dur})
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                out = f"ERROR: {exc}"
+                out = _apply_loop_guard(fail_streak, name, args, False, f"ERROR: {exc}")
                 dur = int((time.monotonic() - t0) * 1000)
                 trace.update({"status": "error", "ok": False, "output": out, "durationMs": dur})
             writer({"tool_result": dict(trace)})
@@ -1642,10 +1750,24 @@ class AgentRuntime:
         self.plugins = plugins
         self.voice_cfg = voice_cfg
         self.checkpoint_db_path: Path = self.store.data_dir / "langgraph_checkpoints.sqlite"
+        self._checkpoint_wal_ready = False
+
+    def _ensure_checkpoint_wal(self) -> None:
+        if self._checkpoint_wal_ready:
+            return
+        self.checkpoint_db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(self.checkpoint_db_path), timeout=15.0)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=15000")
+            self._checkpoint_wal_ready = True
+        finally:
+            conn.close()
 
     async def close(self) -> None:
-        """Release runtime resources (SQLite checkpointer connections are scoped per run)."""
-        return None
+        """Release pooled HTTP clients and runtime resources cleanly."""
+        await self.llm.aclose()
 
     async def get_checkpoint_history(self, thread_id: str, limit: int = 20) -> list[dict[str, Any]]:
         """List persisted LangGraph checkpoint summaries for a thread ID."""
@@ -1822,6 +1944,20 @@ class AgentRuntime:
             mentions_note=mentions_note,
             tools_enabled=bool(tool_schemas),
         )
+        prior_models: list[str] = []
+        cur_model_low = model.strip().lower()
+        for rm in raw_messages:
+            if not isinstance(rm, dict) or rm.get("role") != "assistant":
+                continue
+            pm = str(rm.get("model") or "").strip()
+            if pm and pm.lower() != cur_model_low and pm not in prior_models:
+                prior_models.append(pm)
+        if prior_models:
+            handoff_note = (
+                f"多模型无缝衔接提示：本对话此前由 {'、'.join(prior_models[:4])} 参与回复。"
+                "请完整继承历史消息、附件与 <prior_tool_activity> 工具执行记录继续推进，无需重复确认或重新自我介绍。"
+            )
+            volatile_ctx = f"{volatile_ctx}\n{handoff_note}" if volatile_ctx else handoff_note
         initial_msgs = _build_initial_lc_messages(
             sys_prompt,
             raw_messages,
@@ -1830,6 +1966,87 @@ class AgentRuntime:
             images=payload.get("images") if isinstance(payload.get("images"), list) else None,
         )
         ctx_limit = self.config_mgr.resolve_context_window(provider, model)
+
+        if provider.kind == "cli_subscription":
+            from .subscription_cli import run_subscription_turn
+
+            portable_msgs = _format_user_messages(raw_messages, payload.get("files") or [])
+            await emit({"run": {"sessionId": session_id}})
+            try:
+                sub_res = await run_subscription_turn(
+                    provider,
+                    model,
+                    portable_msgs,
+                    system_prompt=sys_prompt,
+                    volatile_context=volatile_ctx,
+                    cwd=agent_cfg.workdirs[0] if agent_cfg.workdirs else "",
+                    exec_mode=exec_mode,
+                    allow_tools=bool(tool_schemas),
+                    emit=emit,
+                    is_cancelled=is_cancelled,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                raise LLMError(str(exc)) from exc
+
+            final_text = str(sub_res.get("final_text") or "")
+            traces = list(sub_res.get("traces") or [])
+            in_tok = int(sub_res.get("input_tokens") or 0)
+            out_tok = int(sub_res.get("output_tokens") or 0)
+            reason_tok = int(sub_res.get("reasoning_tokens") or 0)
+            cache_tok = int(sub_res.get("cached_tokens") or 0)
+            estimated = in_tok == 0
+            if estimated:
+                in_tok = _estimate_request_tokens(_lc_messages_to_estimate_dicts(initial_msgs), None)
+            if out_tok == 0 and final_text:
+                out_tok = _estimate_text_tokens(final_text)
+            self.store.record_usage(
+                model=model,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                reasoning_tokens=reason_tok,
+                cached_tokens=cache_tok,
+                chat=1,
+                agent=1 if traces else 0,
+            )
+            usage_summary = {
+                "provider": provider.id,
+                "model": model,
+                "contextTokens": in_tok + out_tok,
+                "contextLimit": ctx_limit,
+                "promptTokens": in_tok,
+                "lastOutputTokens": out_tok,
+                "inputTokens": in_tok,
+                "outputTokens": out_tok,
+                "reasoningTokens": reason_tok,
+                "cachedTokens": cache_tok,
+                "totalCachedTokens": cache_tok,
+                "breakdown": {
+                    "system": _estimate_text_tokens(sys_prompt),
+                    "history": max(0, in_tok - _estimate_text_tokens(sys_prompt)),
+                    "tools": 0,
+                },
+                "estimated": estimated,
+            }
+            await emit(
+                {
+                    "done": True,
+                    "suggestions": [],
+                    "traces": traces,
+                    "usage": usage_summary,
+                    "controlAction": "",
+                    "controlFeedback": "",
+                }
+            )
+            return {
+                "text": final_text,
+                "traces": traces,
+                "usage": usage_summary,
+                "controlAction": "",
+                "controlFeedback": "",
+            }
+
         prompt_cache_key = "oc-" + hashlib.sha256(
             f"{provider.id}:{model}:{session_id}".encode("utf-8")
         ).hexdigest()[:24]
@@ -1880,7 +2097,7 @@ class AgentRuntime:
         }
 
         desktop_used = False
-        self.checkpoint_db_path.parent.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self._ensure_checkpoint_wal)
         self.pauses.register_run(session_id)
         await emit({"run": {"sessionId": session_id}})
         try:
@@ -2034,6 +2251,38 @@ class AgentRuntime:
             provider, model = self.config_mgr.resolve_llm()
         if provider is None or not provider.is_ready() or not model:
             raise LLMError("尚未配置可用的模型服务商")
+
+        if provider.kind == "cli_subscription":
+            from .subscription_cli import run_subscription_turn
+
+            sub_msgs: list[dict[str, Any]] = []
+            if messages:
+                for m in messages:
+                    role = m.get("role", "user")
+                    if role in ("user", "assistant"):
+                        sub_msgs.append({"role": role, "content": m.get("content", "")})
+            if user_prompt:
+                sub_msgs.append({"role": "user", "content": user_prompt})
+
+            async def _sub_emit(ev: dict[str, Any]) -> None:
+                if on_delta is not None and ev.get("text"):
+                    res = on_delta(str(ev["text"]))
+                    if asyncio.iscoroutine(res):
+                        await res
+
+            try:
+                out = await run_subscription_turn(
+                    provider,
+                    model,
+                    sub_msgs,
+                    system_prompt=system_prompt,
+                    exec_mode="ask",
+                    allow_tools=False,
+                    emit=_sub_emit if on_delta is not None else None,
+                )
+            except Exception as exc:
+                raise LLMError(str(exc)) from exc
+            return str(out.get("final_text") or "")
 
         lc_messages: list[BaseMessage] = [SystemMessage(content=system_prompt)]
         if messages:

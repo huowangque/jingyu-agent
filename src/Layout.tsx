@@ -502,10 +502,15 @@ export function Header({
           </button>
         )}
         {route === 'chat' && <ContactMenu />}
-        {route === 'group' && (
-          <Icon label="群成员与设置" onClick={() => c.company('group', w.room)}>
-            <UsersRound />
-          </Icon>
+        {route === 'group' && w.group && (
+          <>
+            <Icon label="归档群聊" onClick={() => c.archiveGroup(w.group!.id)}>
+              <Archive size={16} />
+            </Icon>
+            <Icon label="群成员与设置" onClick={() => c.company('group', w.room)}>
+              <UsersRound />
+            </Icon>
+          </>
         )}
         {!chatMode && (
           <button

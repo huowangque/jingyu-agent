@@ -2669,6 +2669,441 @@ def test_archive_restore_and_permanent_delete_threads_and_assistants(tmp_path: P
         app.state.store.close()
 
 
+def test_archive_restore_and_permanent_delete_group(tmp_path: Path) -> None:
+    app = create_app(data_dir=tmp_path / "arch_grp_data", project_root=ROOT, mode="server", no_auth=True)
+    aid = "a_" + "a" * 24
+    gid = "group_" + "b" * 24
+    gid_keep = "group_" + "c" * 24
+    rid = "round_" + "d" * 24
+    rid_keep = "round_" + "e" * 24
+    try:
+        with TestClient(app) as client:
+            store = app.state.store
+            store.commit(
+                [
+                    {
+                        "id": f"profile_{aid}",
+                        "scope": aid,
+                        "kind": "profile",
+                        "expected": "",
+                        "data": {"name": "Reviewer", "role": "QA", "avatar": "fox", "archived": False},
+                    },
+                    {
+                        "id": gid,
+                        "scope": gid,
+                        "kind": "group",
+                        "expected": "",
+                        "data": {"name": "ArchiveTarget", "members": ["", aid], "guide": "", "depth": 3, "archived": False},
+                    },
+                    {
+                        "id": rid,
+                        "scope": gid,
+                        "kind": "round",
+                        "expected": "",
+                        "data": {
+                            "topic": "Old Topic",
+                            "started": 100,
+                            "host": "",
+                            "status": "done",
+                            "mode": "local",
+                            "people": [],
+                            "posts": [],
+                            "speaker": "",
+                            "phase": "summary",
+                            "limit": 3,
+                        },
+                    },
+                    {
+                        "id": gid_keep,
+                        "scope": gid_keep,
+                        "kind": "group",
+                        "expected": "",
+                        "data": {"name": "KeepGroup", "members": ["", aid], "guide": "", "depth": 3, "archived": False},
+                    },
+                    {
+                        "id": rid_keep,
+                        "scope": gid_keep,
+                        "kind": "round",
+                        "expected": "",
+                        "data": {
+                            "topic": "Keep Topic",
+                            "started": 120,
+                            "host": "",
+                            "status": "done",
+                            "mode": "local",
+                            "people": [],
+                            "posts": [],
+                            "speaker": "",
+                            "phase": "summary",
+                            "limit": 3,
+                        },
+                    },
+                ]
+            )
+
+            # Reject deleting invalid or active (unarchived) group.
+            assert client.post(
+                "/api/agent/command",
+                json={"action": "archive_delete", "archiveOp": {"target": "group", "groupId": "bad_id"}},
+            ).status_code == 400
+            assert client.post(
+                "/api/agent/command",
+                json={"action": "archive_delete", "archiveOp": {"target": "group", "groupId": gid}},
+            ).status_code == 400
+
+            # Archive group and verify new discussion attempts are rejected.
+            g_rec = store.get_record(gid)
+            assert g_rec is not None
+            store.commit(
+                [
+                    {
+                        "id": gid,
+                        "scope": gid,
+                        "kind": "group",
+                        "expected": g_rec["version"],
+                        "data": {**g_rec["data"], "archived": True},
+                    }
+                ]
+            )
+            r_disc = client.post(
+                "/api/agent/command",
+                json={"action": "discuss", "discussion": {"group": gid, "topic": "Should fail"}},
+            )
+            assert r_disc.status_code >= 400
+
+            # Block deletion if group has active live task threads in memory.
+            app.state.discussions._live_task_threads["thread_live"] = {"groupId": gid}
+            try:
+                assert client.post(
+                    "/api/agent/command",
+                    json={"action": "archive_delete", "archiveOp": {"target": "group", "groupId": gid}},
+                ).status_code == 409
+            finally:
+                app.state.discussions._live_task_threads.pop("thread_live", None)
+
+            # Permanently delete archived group and verify full tombstone of group + rounds.
+            r_del = client.post(
+                "/api/agent/command",
+                json={"action": "archive_delete", "archiveOp": {"target": "group", "groupId": gid}},
+            )
+            assert r_del.status_code == 200
+            body = r_del.json()
+            assert body["ok"] is True
+            assert body["deletedCount"] == 2
+            assert body["roundsDeleted"] == 1
+            assert store.list_by_scope(gid) == []
+            assert store.get_record(gid)["data"] is None
+            assert store.get_record(rid)["data"] is None
+            assert store.get_record(gid_keep)["data"] is not None
+            assert store.get_record(rid_keep)["data"] is not None
+    finally:
+        app.state.store.close()
+
+
+def test_mid_conversation_model_switch_preserves_context_and_tool_history(tmp_path: Path) -> None:
+    from backend.agent import _build_initial_lc_messages, _format_user_messages
+    from backend.config import ConfigManager
+
+    store = Store(tmp_path / "switch_data", force_file_vault=True)
+    try:
+        cfg_mgr = ConfigManager(store, ROOT)
+        cfg_mgr.upsert_provider(
+            {
+                "id": "deepseek",
+                "name": "DeepSeek",
+                "kind": "openai_compat",
+                "baseUrl": "https://api.deepseek.com/v1",
+                "apiKey": "sk-ds-test-key-123456",
+                "models": ["deepseek-chat", "deepseek-reasoner"],
+                "defaultModel": "deepseek-chat",
+            },
+            activate=True,
+        )
+        cfg_mgr.upsert_provider(
+            {
+                "id": "anthropic",
+                "name": "Anthropic",
+                "kind": "anthropic",
+                "baseUrl": "https://api.anthropic.com",
+                "apiKey": "sk-ant-test-key-123456",
+                "models": ["claude-sonnet-4-6"],
+                "defaultModel": "claude-sonnet-4-6",
+            },
+            activate=False,
+        )
+
+        # Explicitly selecting a non-active provider must resolve it without altering global default.
+        prov, mod = cfg_mgr.resolve_llm(provider_id="anthropic", model="claude-sonnet-4-6")
+        assert prov is not None and prov.id == "anthropic" and mod == "claude-sonnet-4-6"
+        prov_def, mod_def = cfg_mgr.resolve_llm()
+        assert prov_def is not None and prov_def.id == "deepseek" and mod_def == "deepseek-chat"
+
+        # Requesting a non-active provider without a model uses that provider's own default model.
+        prov_no_mod, mod_no_mod = cfg_mgr.resolve_llm(provider_id="anthropic", model="")
+        assert prov_no_mod is not None and prov_no_mod.id == "anthropic" and mod_no_mod == "claude-sonnet-4-6"
+
+        # Falling back from a deleted provider resets the model instead of sending an incompatible model ID.
+        prov_fb, mod_fb = cfg_mgr.resolve_llm(provider_id="deleted_vendor", model="nonexistent-v9")
+        assert prov_fb is not None and prov_fb.id == "deepseek" and mod_fb == "deepseek-chat"
+
+        # Portable message assembly preserves toolContext and merges consecutive same-role turns cleanly.
+        raw_messages = [
+            {"role": "user", "content": "Inspect controller.py"},
+            {
+                "role": "assistant",
+                "model": "deepseek-chat",
+                "toolContext": "[fs_edit ok] path=controller.py => diff: + self.i_limit = 10.0",
+                "content": "Added integral clamp.",
+            },
+            {"role": "user", "content": "Also check phase margin"},
+            {"role": "user", "content": "And summarize in one table", "images": ["data:image/png;base64,AAAA"]},
+        ]
+        formatted = _format_user_messages(raw_messages, [])
+        assert [m["role"] for m in formatted] == ["user", "assistant", "user"]
+        assert "<prior_tool_activity>" in formatted[1]["content"]
+        assert "self.i_limit = 10.0" in formatted[1]["content"]
+        assert "Added integral clamp." in formatted[1]["content"]
+        assert "Also check phase margin" in formatted[2]["content"]
+        assert "And summarize in one table" in formatted[2]["content"]
+        assert formatted[2]["images"] == ["data:image/png;base64,AAAA"]
+
+        lc_msgs = _build_initial_lc_messages(
+            "system prompt",
+            raw_messages,
+            [],
+            volatile_context="多模型无缝衔接提示：本对话此前由 deepseek-chat 参与回复。",
+        )
+        assert len(lc_msgs) == 4
+        assert "<prior_tool_activity>" in str(lc_msgs[2].content)
+        assert "deepseek-chat" in str(lc_msgs[3].content)
+    finally:
+        store.close()
+
+
+def test_official_cli_subscriptions_coexist_with_api_and_preserve_context(tmp_path: Path) -> None:
+    import os
+    import sys
+
+    from backend.subscription_cli import (
+        build_cli_invocation,
+        child_subscription_env,
+        format_portable_prompt,
+        parse_cli_event,
+    )
+
+    # 1. Verify env stripping ensures subscription billing instead of accidental API-key billing.
+    old_anth = os.environ.get("ANTHROPIC_API_KEY")
+    old_oai = os.environ.get("OPENAI_API_KEY")
+    os.environ["ANTHROPIC_API_KEY"] = "sk-ant-should-strip"
+    os.environ["OPENAI_API_KEY"] = "sk-oai-should-strip"
+    try:
+        assert "ANTHROPIC_API_KEY" not in child_subscription_env("claude")
+        assert "OPENAI_API_KEY" not in child_subscription_env("codex")
+    finally:
+        if old_anth is None:
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+        else:
+            os.environ["ANTHROPIC_API_KEY"] = old_anth
+        if old_oai is None:
+            os.environ.pop("OPENAI_API_KEY", None)
+        else:
+            os.environ["OPENAI_API_KEY"] = old_oai
+
+    # 2. Verify CLI invocation flags across engines and execution modes.
+    a_auto = build_cli_invocation("antigravity", "/bin/agy", "gemini-4-neon", exec_mode="auto", allow_tools=True)
+    assert "-p" in a_auto and "--output-format" in a_auto and "stream-json" in a_auto and "accept-edits" in a_auto
+    a_plan = build_cli_invocation("antigravity", "/bin/agy", "gemini-4-carbon", exec_mode="plan", allow_tools=True)
+    assert "--mode" in a_plan and "plan" in a_plan
+    c_ask = build_cli_invocation("claude", "/bin/claude", "claude-sonnet-4-6", exec_mode="ask", allow_tools=False)
+    assert "--tools" in c_ask and "--output-format" in c_ask and "stream-json" in c_ask
+    x_auto = build_cli_invocation("codex", "/bin/codex", "gpt-5.4", exec_mode="auto", allow_tools=True)
+    assert "exec" in x_auto and "--json" in x_auto and "--full-auto" in x_auto and x_auto[-1] == "-"
+    g_plan = build_cli_invocation("gemini", "/bin/gemini", "gemini-2.5-pro", exec_mode="plan", allow_tools=True)
+    assert "--output-format" in g_plan and "plan" in g_plan
+
+    # 3. Verify NDJSON parsers for Antigravity, Claude, Codex, Gemini, and OpenCode.
+    ev_a_txt = parse_cli_event(
+        "antigravity",
+        json.dumps({"event": "step_update", "step_update": {"step_index": 0, "step_type": "text", "state": "RUNNING", "text_delta": "Neon ready"}}),
+    )
+    assert ev_a_txt == [{"type": "text", "text": "Neon ready"}]
+    ev_a_tool = parse_cli_event(
+        "antigravity",
+        json.dumps({"event": "step_update", "step_update": {"step_index": 1, "step_type": "tool", "state": "DONE", "tool_info": {"name": "edit_file", "parameters": {"path": "controller.py"}, "output": "edited"}}}),
+    )
+    assert ev_a_tool[0]["type"] == "tool_result" and ev_a_tool[0]["trace"]["name"] == "fs_edit" and ev_a_tool[0]["trace"]["ok"] is True
+    ev_a_res = parse_cli_event(
+        "antigravity",
+        json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "Neon ready", "usage": {"input_tokens": 500, "output_tokens": 80, "thinking_tokens": 120, "cache_read_tokens": 200}}}),
+        seen_stream_text=True,
+    )
+    assert ev_a_res == [{"type": "usage", "input_tokens": 500, "output_tokens": 80, "reasoning_tokens": 120, "cached_tokens": 200}]
+    ev_c = parse_cli_event(
+        "claude",
+        json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "hello"}}}),
+    )
+    assert ev_c == [{"type": "text", "text": "hello"}]
+    ev_x = parse_cli_event(
+        "codex",
+        json.dumps({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "pytest", "exit_code": 0, "aggregated_output": "55 passed"}}),
+    )
+    assert ev_x[0]["type"] == "tool_result" and ev_x[0]["trace"]["name"] == "shell_exec" and ev_x[0]["trace"]["ok"] is True
+    ev_g = parse_cli_event(
+        "gemini",
+        json.dumps({"type": "message", "role": "assistant", "content": "gemini reply"}),
+    )
+    assert ev_g == [{"type": "text", "text": "gemini reply"}]
+    ev_o = parse_cli_event("opencode", json.dumps({"type": "text", "part": {"text": "oc reply"}}))
+    assert ev_o == [{"type": "text", "text": "oc reply"}]
+
+    # 4. Live mock official CLI subprocess test via FastAPI /api/agent/command + /api/chat.
+    stdin_dump = tmp_path / "captured_stdin.txt"
+    mock_py = tmp_path / "mock_claude.py"
+    mock_py.write_text(
+        "\n".join(
+            [
+                "import json, sys",
+                "from pathlib import Path",
+                "args = sys.argv[1:]",
+                "if '--version' in args:",
+                "    print('2.1.0 (Claude Code)')",
+                "    sys.exit(0)",
+                "if args[:2] == ['auth', 'status']:",
+                "    print(json.dumps({'loggedIn': True, 'email': 'pro@example.com', 'subscriptionType': 'max'}))",
+                "    sys.exit(0)",
+                f"Path({str(stdin_dump)!r}).write_text(sys.stdin.read(), encoding='utf-8')",
+                "print(json.dumps({'type': 'stream_event', 'event': {'type': 'content_block_delta', 'delta': {'type': 'thinking_delta', 'thinking': 'Reviewing prior DeepSeek edit.'}}}), flush=True)",
+                "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'tu_1', 'name': 'Read', 'input': {'path': 'controller.py'}}]}}), flush=True)",
+                "print(json.dumps({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'tu_1', 'content': 'i_limit = 10.0', 'is_error': False}]}}), flush=True)",
+                "print(json.dumps({'type': 'stream_event', 'event': {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': '已通过 Claude 订阅衔接完成稳定性验证。'}}}), flush=True)",
+                "print(json.dumps({'type': 'result', 'is_error': False, 'usage': {'input_tokens': 420, 'output_tokens': 35, 'cache_read_input_tokens': 100}}), flush=True)",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    if sys.platform == "win32":
+        wrapper = tmp_path / "mock_claude.cmd"
+        wrapper.write_text(f'@echo off\r\n"{sys.executable}" "{mock_py}" %*\r\n', encoding="utf-8")
+    else:
+        wrapper = tmp_path / "mock_claude.sh"
+        wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{mock_py}" "$@"\n', encoding="utf-8")
+        wrapper.chmod(0o755)
+
+    app = create_app(data_dir=tmp_path / "sub_data", project_root=ROOT, mode="server", no_auth=True)
+    try:
+        with TestClient(app) as client:
+            # Configure both an API provider and an official CLI subscription provider.
+            app.state.config_mgr.upsert_provider(
+                {
+                    "id": "deepseek",
+                    "name": "DeepSeek",
+                    "kind": "openai_compat",
+                    "baseUrl": "https://api.deepseek.com/v1",
+                    "apiKey": "sk-ds-test-999999",
+                    "models": ["deepseek-chat"],
+                    "defaultModel": "deepseek-chat",
+                },
+                activate=True,
+            )
+            r_test = client.post(
+                "/api/agent/command",
+                json={
+                    "action": "providers",
+                    "providerOp": {
+                        "op": "test",
+                        "provider": {
+                            "id": "sub_claude",
+                            "name": "Claude Code 订阅",
+                            "kind": "cli_subscription",
+                            "cliEngine": "claude",
+                            "cliCommand": str(wrapper),
+                            "models": ["claude-sonnet-4-6"],
+                            "defaultModel": "claude-sonnet-4-6",
+                        },
+                    },
+                },
+            )
+            assert r_test.status_code == 200
+            tbody = r_test.json()
+            assert tbody["ok"] is True
+            assert tbody["subscription"]["loggedIn"] is True
+            assert tbody["subscription"]["account"] == "pro@example.com"
+
+            r_up = client.post(
+                "/api/agent/command",
+                json={
+                    "action": "providers",
+                    "providerOp": {
+                        "op": "upsert",
+                        "activate": False,
+                        "provider": {
+                            "id": "sub_claude",
+                            "name": "Claude Code 订阅",
+                            "kind": "cli_subscription",
+                            "cliEngine": "claude",
+                            "cliCommand": str(wrapper),
+                            "models": ["claude-sonnet-4-6"],
+                            "defaultModel": "claude-sonnet-4-6",
+                        },
+                    },
+                },
+            )
+            assert r_up.status_code == 200
+            assert r_up.json()["activeProviderId"] == "deepseek"
+
+            r_det = client.post(
+                "/api/agent/command",
+                json={"action": "providers", "providerOp": {"op": "detect_subscriptions"}},
+            )
+            assert r_det.status_code == 200
+            assert r_det.json()["subscriptions"]["claude"]["loggedIn"] is True
+            assert "antigravity" in r_det.json()["subscriptions"]
+            assert any(p["id"] == "sub_antigravity" for p in r_up.json()["presets"])
+
+            # Execute Turn 2 on Claude Subscription continuing a Turn 1 DeepSeek API conversation.
+            r_chat = client.post(
+                "/api/chat",
+                json={
+                    "scope": "",
+                    "threadId": "thread_" + "88" * 12,
+                    "provider": "sub_claude",
+                    "model": "claude-sonnet-4-6",
+                    "agent": True,
+                    "executionMode": "auto",
+                    "messages": [
+                        {"role": "user", "content": "请修改 controller.py 增加积分限幅"},
+                        {
+                            "role": "assistant",
+                            "model": "deepseek-chat",
+                            "toolContext": "[fs_edit ok] path=controller.py => diff: + self.i_limit = 10.0",
+                            "content": "已补充 self.i_limit = 10.0。",
+                        },
+                        {"role": "user", "content": "请接着验证闭环稳定性"},
+                    ],
+                },
+            )
+            assert r_chat.status_code == 200
+            events = [json.loads(line) for line in r_chat.text.splitlines() if line.strip()]
+            texts = "".join(e.get("text", "") for e in events)
+            thinkings = "".join(e.get("thinking", "") for e in events)
+            done_evt = next(e for e in events if e.get("done"))
+            assert "Claude 订阅衔接完成稳定性验证" in texts
+            assert "Reviewing prior DeepSeek edit" in thinkings
+            assert any(tr.get("name") == "fs_read" and tr.get("ok") is True for tr in done_evt["traces"])
+            assert done_evt["usage"]["provider"] == "sub_claude"
+            assert done_evt["usage"]["inputTokens"] == 420
+            assert done_evt["usage"]["outputTokens"] == 35
+
+            # Confirm the CLI stdin prompt inherited Turn 1's DeepSeek tool history seamlessly.
+            fed_prompt = stdin_dump.read_text(encoding="utf-8")
+            assert "<prior_tool_activity>" in fed_prompt
+            assert "self.i_limit = 10.0" in fed_prompt
+            assert "deepseek-chat" in fed_prompt
+            assert "请接着验证闭环稳定性" in fed_prompt
+    finally:
+        app.state.store.close()
+
+
 def test_codegraph_humanizer_and_execution_modes(tmp_path: Path) -> None:
     from backend.agent import build_tool_registry
     from backend.config import ConfigManager
@@ -5331,3 +5766,320 @@ def test_skill_manager_full_lifecycle_install_toggle_edit_uninstall(tmp_path: Pa
     reloaded = SkillManager(tmp_path / "sk_data", tmp_path / "sk_proj")
     assert reloaded.get_skill("humanizer") is None
     app.state.store.close()
+
+
+def test_preview_token_isolation_csp_sandbox_and_static_cache(tmp_path: Path) -> None:
+    workdir = tmp_path / "ws"
+    workdir.mkdir(parents=True)
+    (workdir / "app.html").write_text("<!doctype html><html><body>hi</body></html>", encoding="utf-8")
+    (workdir / "icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>", encoding="utf-8")
+    (workdir / "bundle.js").write_text("console.log(1);", encoding="utf-8")
+
+    fake_proj = tmp_path / "proj"
+    assets_dir = fake_proj / "dist" / "assets"
+    assets_dir.mkdir(parents=True)
+    (fake_proj / "dist" / "index.html").write_text("<!doctype html><html></html>", encoding="utf-8")
+    (assets_dir / "index-abc123.js").write_text("export {};", encoding="utf-8")
+
+    master_token = "master_secret_token_987654321"
+    app = create_app(
+        data_dir=tmp_path / "iso_data",
+        project_root=fake_proj,
+        mode="server",
+        token=master_token,
+        no_auth=False,
+    )
+    app.state.config_mgr.update_agent_config({"workdirs": [str(workdir)]})
+    auth_hdr = {"Authorization": f"Bearer {master_token}"}
+
+    with TestClient(app) as client:
+        st = client.get("/api/state", headers=auth_hdr)
+        assert st.status_code == 200
+        assert st.headers.get("cache-control") == "no-store"
+        ptok = st.json()["status"]["previewToken"]
+        assert ptok and ptok != master_token
+
+        # Derived preview token must NOT grant access to core API endpoints.
+        assert client.get("/api/state", headers={"Authorization": f"Bearer {ptok}"}).status_code == 401
+        assert (
+            client.post(
+                "/api/agent/command",
+                headers={"Authorization": f"Bearer {ptok}"},
+                json={"action": "skills", "skillOp": {"op": "list"}},
+            ).status_code
+            == 401
+        )
+
+        # Preview route accepts derived preview token, sets cookie to previewToken (not master), and sandboxes HTML/SVG.
+        r_html = client.get(f"/api/workspace/view/0/app.html?token={ptok}")
+        assert r_html.status_code == 200
+        assert "sandbox allow-scripts" in r_html.headers.get("content-security-policy", "")
+        assert "allow-same-origin" not in r_html.headers.get("content-security-policy", "")
+        assert r_html.cookies.get("oc_view_token") == ptok
+
+        r_svg = client.get("/api/workspace/view/0/icon.svg")
+        assert r_svg.status_code == 200
+        assert "sandbox allow-scripts" in r_svg.headers.get("content-security-policy", "")
+
+        r_js = client.get("/api/workspace/view/0/bundle.js")
+        assert r_js.status_code == 200
+        assert "content-security-policy" not in {k.lower() for k in r_js.headers.keys()}
+
+        # Hashed Vite assets receive immutable caching while index.html remains no-store.
+        r_asset = client.get("/assets/index-abc123.js")
+        assert r_asset.status_code == 200
+        assert "immutable" in r_asset.headers.get("cache-control", "")
+        r_idx = client.get("/")
+        assert r_idx.status_code == 200
+        assert r_idx.headers.get("cache-control") == "no-store"
+
+    app.state.store.close()
+
+
+def test_web_fetch_blocks_ssrf_before_following_redirect(tmp_path: Path, monkeypatch: Any) -> None:
+    from backend.tools import web as web_mod
+    from backend.tools.registry import ToolContext
+
+    store = Store(tmp_path / "web_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    ctx = ToolContext(
+        session_id="s_web",
+        scope="",
+        store=store,
+        config_mgr=cfg_mgr,
+        agent_cfg=cfg_mgr.get_agent_config(),
+        approvals=ApprovalHub(),
+    )
+
+    seen_urls: list[str] = []
+
+    def mock_redirect(req: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(req.url))
+        return httpx.Response(302, headers={"Location": "http://127.0.0.1:3981/api/state"})
+
+    real_async_client = httpx.AsyncClient
+
+    def patched_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(mock_redirect)
+        return real_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(web_mod.httpx, "AsyncClient", patched_client)
+
+    with pytest.raises(PermissionError):
+        asyncio.run(web_mod._web_fetch({"url": "https://93.184.216.34/start"}, ctx))
+    assert seen_urls == ["https://93.184.216.34/start"]
+    store.close()
+
+
+def test_agent_mid_run_context_compaction_and_loop_guard() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+    from backend.agent import _apply_loop_guard, _compact_messages_for_budget
+
+    # 1. Under 82% budget -> untouched (preserves exact KV cache prefix).
+    small_msgs = [
+        SystemMessage(content="sys"),
+        HumanMessage(content="hi"),
+        ToolMessage(content="A" * 2000, tool_call_id="c1", name="fs_read"),
+        AIMessage(content="ok"),
+    ]
+    kept, n0 = _compact_messages_for_budget(small_msgs, None, ctx_limit=128_000)
+    assert n0 == 0
+    assert kept[2].content == "A" * 2000
+
+    # 2. Over 82% budget -> older oversized ToolMessages compacted while system & recent 6 stay verbatim.
+    big_msgs = [
+        SystemMessage(content="sys"),
+        HumanMessage(content="task"),
+        ToolMessage(content="OLD_START_" + ("x" * 22000) + "_OLD_END", tool_call_id="c1", name="fs_read"),
+        AIMessage(content="step1"),
+        ToolMessage(content="OLD2_" + ("y" * 22000) + "_END2", tool_call_id="c2", name="fs_read"),
+        AIMessage(content="step2"),
+        HumanMessage(content="recent1"),
+        AIMessage(content="recent2"),
+        ToolMessage(content="RECENT_" + ("z" * 4000), tool_call_id="c3", name="fs_read"),
+        AIMessage(content="recent3"),
+        HumanMessage(content="recent4"),
+        AIMessage(content="recent5"),
+    ]
+    compacted, n1 = _compact_messages_for_budget(big_msgs, None, ctx_limit=12_000, keep_recent=6)
+    assert n1 >= 1
+    assert compacted[0].content == "sys"
+    assert "[已自动精简早期工具输出" in str(compacted[2].content)
+    assert "OLD_START_" in str(compacted[2].content) and "_OLD_END" in str(compacted[2].content)
+    assert str(compacted[8].content).startswith("RECENT_")
+
+    # 3. Repeated identical tool failure circuit breaker.
+    streak: dict[str, int] = {}
+    o1 = _apply_loop_guard(streak, "fs_edit", {"path": "a.py", "target": "x"}, False, "ERROR: not found")
+    o2 = _apply_loop_guard(streak, "fs_edit", {"path": "a.py", "target": "x"}, False, "ERROR: not found")
+    o3 = _apply_loop_guard(streak, "fs_edit", {"path": "a.py", "target": "x"}, False, "ERROR: not found")
+    assert "[LOOP_GUARD]" not in o1 and "[LOOP_GUARD]" not in o2
+    assert "[LOOP_GUARD]" in o3
+    _apply_loop_guard(streak, "fs_edit", {"path": "a.py", "target": "x"}, True, "ok")
+    o4 = _apply_loop_guard(streak, "fs_edit", {"path": "a.py", "target": "x"}, False, "ERROR: not found")
+    assert "[LOOP_GUARD]" not in o4
+
+
+def test_rag_vectorized_cache_search_and_invalidation(tmp_path: Path) -> None:
+    from backend.tools.rag import RAGManager
+
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir(parents=True)
+    (docs_dir / "control.md").write_text(
+        "# Adaptive Control\nLyapunov stability guarantees bounded tracking error.\n",
+        encoding="utf-8",
+    )
+    (docs_dir / "vision.md").write_text(
+        "# Camera Calibration\nIntrinsic matrix distortion parameters.\n",
+        encoding="utf-8",
+    )
+
+    store = Store(tmp_path / "rag_data", force_file_vault=True)
+    cfg_mgr = ConfigManager(store, ROOT)
+    rag = RAGManager(store, cfg_mgr)
+    rag.update_config({"roots": [str(docs_dir)], "embedMode": "local_hash"})
+
+    res1 = asyncio.run(rag.index_directory())
+    assert res1["indexedFiles"] == 2
+    hits = asyncio.run(rag.search("Lyapunov stability tracking", top_k=3))
+    assert hits and "control.md" in hits[0]["file"]
+    assert rag._vec_cache is not None
+
+    filtered_hits = asyncio.run(rag.search("matrix", top_k=3, path_filter="vision.md"))
+    assert filtered_hits and all("vision.md" in h["file"] for h in filtered_hits)
+
+    # Adding a new file invalidates cache and becomes immediately searchable.
+    (docs_dir / "kalman.md").write_text(
+        "# Kalman Filter\nOptimal recursive state estimation under Gaussian noise.\n",
+        encoding="utf-8",
+    )
+    res2 = asyncio.run(rag.index_directory())
+    assert res2["indexedFiles"] == 1
+    assert rag._vec_cache is None
+    hits2 = asyncio.run(rag.search("Kalman recursive state estimation", top_k=3))
+    assert hits2 and "kalman.md" in hits2[0]["file"]
+
+    rag.clear_index()
+    assert rag._vec_cache is None
+    assert asyncio.run(rag.search("Kalman", top_k=3)) == []
+    rag.close()
+    store.close()
+
+
+def test_ssh_concurrent_drain_timeout_and_pool_reuse(tmp_path: Path, monkeypatch: Any) -> None:
+    from backend.tools.ssh_manager import SSHHost, SSHManager
+
+    store = Store(tmp_path / "ssh_pool_data", force_file_vault=True)
+    mgr = SSHManager(store)
+    mgr.upsert_host({"id": "gpu1", "name": "GPU", "host": "10.0.0.5", "username": "dev", "password": "pw", "authType": "password"})
+    host = mgr.get_host("gpu1")
+    assert host is not None
+
+    connect_calls = {"n": 0}
+    closed_clients: list[Any] = []
+
+    class _FakeChannel:
+        def __init__(self, out_chunks: list[bytes], err_chunks: list[bytes], hang: bool = False) -> None:
+            self._out = list(out_chunks)
+            self._err = list(err_chunks)
+            self._hang = hang
+            self.closed = False
+
+        def exec_command(self, _cmd: str) -> None:
+            return None
+
+        def recv_ready(self) -> bool:
+            return bool(self._out)
+
+        def recv(self, _n: int) -> bytes:
+            return self._out.pop(0) if self._out else b""
+
+        def recv_stderr_ready(self) -> bool:
+            return bool(self._err)
+
+        def recv_stderr(self, _n: int) -> bytes:
+            return self._err.pop(0) if self._err else b""
+
+        def exit_status_ready(self) -> bool:
+            return not self._hang and not self._out and not self._err
+
+        def recv_exit_status(self) -> int:
+            return 0
+
+        def close(self) -> None:
+            self.closed = True
+
+    class _FakeTransport:
+        def __init__(self, channel_factory: Any) -> None:
+            self.active = True
+            self._factory = channel_factory
+
+        def is_active(self) -> bool:
+            return self.active
+
+        def open_session(self, timeout: float = 15.0) -> _FakeChannel:
+            return self._factory()
+
+    class _FakeSSHClient:
+        def __init__(self, tr: _FakeTransport) -> None:
+            self._tr = tr
+
+        def get_transport(self) -> _FakeTransport:
+            return self._tr
+
+        def close(self) -> None:
+            self._tr.active = False
+            closed_clients.append(self)
+
+    hang_mode = {"hang": False}
+
+    def fake_connect(_h: SSHHost, timeout: float = 15.0) -> tuple[Any, str]:
+        connect_calls["n"] += 1
+        tr = _FakeTransport(
+            lambda: _FakeChannel([b"out-1\n", b"out-2\n"], [b"err-1\n", b"err-2\n"], hang=hang_mode["hang"])
+        )
+        return _FakeSSHClient(tr), "SHA256:fake"
+
+    monkeypatch.setattr(mgr, "_connect_sync", fake_connect)
+
+    r1 = mgr._exec_sync(host, "echo ok", None, 5)
+    r2 = mgr._exec_sync(host, "echo ok2", None, 5)
+    assert connect_calls["n"] == 1
+    assert r1["exitCode"] == 0 and "out-1" in r1["stdout"] and "err-2" in r1["stderr"]
+    assert r2["exitCode"] == 0
+
+    # Timeout returns timedOut=True without hanging.
+    hang_mode["hang"] = True
+    r_to = mgr._exec_sync(host, "sleep 99", None, 0.1)  # type: ignore[arg-type]
+    assert r_to["exitCode"] == -1 and r_to.get("timedOut") is True
+
+    mgr.close()
+    assert len(closed_clients) >= 1
+    store.close()
+
+
+def test_llm_client_pooling_and_clean_aclose() -> None:
+    from backend.config import ProviderConfig
+    from backend.llm import LLMClient
+
+    async def _check() -> None:
+        cli = LLMClient()
+        p_oai = ProviderConfig(id="openai", name="OpenAI", kind="openai_compat", base_url="https://api.openai.com/v1", api_key="sk-x")
+        p_ant = ProviderConfig(id="anthropic", name="Claude", kind="anthropic", base_url="https://api.anthropic.com", api_key="sk-a")
+
+        m1, o1 = cli.build_chat_model(p_oai, "gpt-5.4")
+        m2, o2 = cli.build_chat_model(p_oai, "gpt-5.4")
+        assert o1 is None and o2 is None
+        assert cli._shared_http is not None
+        assert m1.http_async_client is m2.http_async_client  # type: ignore[attr-defined]
+
+        a1, oa1 = cli.build_chat_model(p_ant, "claude-sonnet-5-5")
+        a2, oa2 = cli.build_chat_model(p_ant, "claude-sonnet-5-5")
+        assert oa1 is None and oa2 is None
+        assert cli._shared_http2 is not None
+        assert a1.__dict__["_async_client"]._client is a2.__dict__["_async_client"]._client
+
+        await cli.aclose()
+        assert cli._shared_http is None and cli._shared_http2 is None
+
+    asyncio.run(_check())

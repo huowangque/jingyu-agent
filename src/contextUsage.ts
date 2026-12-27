@@ -276,7 +276,13 @@ export function resolveProviderContextLimit(
 }
 
 function isPromptMessage(m: Message): boolean {
-  return !m.error && !m.setup && m.origin !== 'guide' && !m.stopped && (!!m.text.trim() || !!m.files?.length)
+  return (
+    !m.error &&
+    !m.setup &&
+    m.origin !== 'guide' &&
+    (!m.stopped || !!m.pausedSaved) &&
+    (!!m.text.trim() || !!m.files?.length || (!!m.pausedSaved && !!m.traces?.length))
+  )
 }
 
 function lastMeasurableMessage(list: Message[]): Message | undefined {
@@ -291,6 +297,10 @@ function estimateMessageTokens(m?: Message): number {
   let total = estimateTokens(m.text)
   if (m.files) {
     for (const f of m.files) total += isImageAttachment(f) ? 1000 : estimateTokens(f.content)
+  }
+  if (m.role === 'assistant' && m.traces?.length) {
+    const doneCount = m.traces.filter((t) => t.status === 'done' || t.status === 'error').length
+    total += Math.min(500, doneCount * 65)
   }
   return total
 }

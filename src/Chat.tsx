@@ -3,7 +3,17 @@ import { CitationBar } from './CompanyView'
 import { Link2 } from 'lucide-react'
 import type { CheckIn } from './checkin'
 import { ArrowUp } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type KeyboardEvent } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  Fragment,
+  type KeyboardEvent,
+} from 'react'
 import {
   Trash2,
   Globe,
@@ -75,11 +85,14 @@ import {
   isRichPreviewKind,
   sortDeliverableFiles,
 } from './artifacts'
-import { ArtifactsPanel, DiffCodeView } from './ArtifactsPanel'
 import { formatDurationMs, resolveTraceArtifactId } from './thinkingGraph'
 import { ThinkingProcessView } from './ThinkingCanvas'
 import { ComposerModelControls, ComposerRunConfigMenu } from './ChatControls'
-import { Icon, Markdown, Spinner, Whale, SafeLink } from './ui'
+import { DiffCodeView, Icon, Markdown, Spinner, Whale, SafeLink } from './ui'
+
+const ArtifactsPanel = lazy(() =>
+  import('./ArtifactsPanel').then((m) => ({ default: m.ArtifactsPanel })),
+)
 import { dateKey, readableTime, when, clock, overdue } from './time'
 import {
   blankTask,
@@ -1773,6 +1786,11 @@ function MessageView({
                 继续回答
               </button>
             )}
+            {!user && m.origin === 'model' && m.model && (
+              <span className="msg-model-tag" title={'本条回复由 ' + m.model + ' 生成'}>
+                {m.model}
+              </span>
+            )}
             {!!m.at && <time>{clock(new Date(m.at))}</time>}
           </div>
         )}
@@ -1846,22 +1864,15 @@ function Thread() {
   const streaming = !!liveOverlay
   const isEmpty = !chat.messages.length && !liveOverlay && !taskGroupId
   const starterPrompts = [
-    { num: '01', label: '代码结构', prompt: '梳理当前项目代码结构与核心模块依赖' },
-    { num: '02', label: '文献研读', prompt: '分析附带文档并提炼核心论点与关键数据' },
-    { num: '03', label: '方案推演', prompt: '拆解当前目标并制定分阶段执行计划' },
+    { icon: Code2, label: '梳理代码结构', prompt: '梳理当前项目代码结构与核心模块依赖' },
+    { icon: FileText, label: '研读工作区文档', prompt: '分析附带文档并提炼核心论点与关键数据' },
+    { icon: Sparkles, label: '制定执行方案', prompt: '拆解当前目标并制定分阶段执行计划' },
   ]
-  const deskDate = new Intl.DateTimeFormat('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  }).format(c.now)
   const deskProject = c.w.projectName(c.profile.projectId)
   const hasActionNote = !!c.greetingNote?.action
   const deskHeading = hasActionNote
-    ? c.greetingNote?.lines?.[0] || '此刻，想推进什么？'
-    : c.profile.nickname
-      ? `${c.profile.nickname}，此刻想推进什么？`
-      : '此刻，想推进什么？'
+    ? c.greetingNote?.lines?.[0] || c.profile.name
+    : c.profile.name
   const openGreetingAction = () => {
     const action = c.greetingNote?.action
     if (!action) return
@@ -1880,19 +1891,14 @@ function Thread() {
         <main className="focus-hero">
           <div className="focus-hero-inner">
             <header className="desk-masthead">
-              <div className="desk-dateline">
-                <span className="desk-seal-mark" aria-hidden="true" />
-                <span>{deskDate}</span>
-                <span className="desk-dot">·</span>
-                <span>{deskProject}</span>
-                <span className="desk-dot">·</span>
-                <span className="desk-persona">
-                  {c.profile.name}
-                  {c.profile.role ? ` / ${c.profile.role}` : ''}
-                </span>
-              </div>
               <div className="desk-title-row">
-                <h1 className="focus-hero-title">{deskHeading}</h1>
+                <div className="desk-identity-line">
+                  <h1 className="focus-hero-title">{deskHeading}</h1>
+                  <span className="desk-context-meta">
+                    {deskProject}
+                    {c.profile.role ? ` · ${c.profile.role}` : ''}
+                  </span>
+                </div>
                 {hasActionNote && c.greetingNote?.action && (
                   <button type="button" className="text-button focus-hero-link" onClick={openGreetingAction}>
                     {c.greetingNote.action.label}
@@ -1904,25 +1910,30 @@ function Thread() {
             <div className="focus-hero-composer">
               <InputBox />
             </div>
-            <nav className="desk-index-row" aria-label="研究入口">
-              {starterPrompts.map((item) => (
-                <button
-                  key={item.num}
-                  type="button"
-                  className="desk-index-item"
-                  onClick={() => {
-                    c.setDraft(item.prompt)
-                    c.focus()
-                  }}
-                >
-                  <span className="desk-index-num">{item.num}</span>
-                  <span className="desk-index-copy">
-                    <strong>{item.label}</strong>
-                    <small>{item.prompt}</small>
-                  </span>
-                </button>
-              ))}
-            </nav>
+            <div className="desk-quick-bar">
+              <nav className="desk-quick-actions" aria-label="快捷指令">
+                {starterPrompts.map((item) => {
+                  const QuickIcon = item.icon
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className="desk-quick-btn"
+                      onClick={() => {
+                        c.setDraft(item.prompt)
+                        c.focus()
+                      }}
+                    >
+                      <QuickIcon size={13} />
+                      <span>{item.label}</span>
+                    </button>
+                  )
+                })}
+              </nav>
+              <span className="desk-shortcut-hint">
+                <kbd>Ctrl K</kbd> 搜索 · <kbd>@</kbd> 能力 · <kbd>/</kbd> 模式
+              </span>
+            </div>
           </div>
         </main>
       ) : (
@@ -2078,7 +2089,11 @@ export function ChatSurface() {
       }}
     >
       <Thread />
-      {c.artifactsOpen && <ArtifactsPanel artifacts={artifacts} />}
+      {c.artifactsOpen && (
+        <Suspense fallback={null}>
+          <ArtifactsPanel artifacts={artifacts} />
+        </Suspense>
+      )}
     </div>
   )
 }

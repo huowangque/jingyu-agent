@@ -1,6 +1,6 @@
 import { CompanyDialog, CiteDialog, AdoptDialog } from './CompanyView'
 import { documentProjectId, documentsForProject, SHARED_LIBRARY } from './company'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import {
   AlertCircle,
   Bell,
@@ -33,8 +33,9 @@ import {
 } from './types'
 import { addDays, dateKey, orderTasks, overdue, when } from './time'
 import { TaskItem } from './Management'
-import { Settings } from './Settings'
 import { jobStatus } from './engine'
+
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })))
 
 type ModalOf<T> = Extract<Modal, { type: T }>
 function TaskEditor({ dialog }: { dialog: ModalOf<'task'> }) {
@@ -471,7 +472,12 @@ export function Dialogs() {
   if (d.type === 'company') return <CompanyDialog dialog={d} />
   if (d.type === 'cite') return <CiteDialog dialog={d} />
   if (d.type === 'adopt') return <AdoptDialog dialog={d} />
-  if (d.type === 'settings') return <Settings initial={d.tab} />
+  if (d.type === 'settings')
+    return (
+      <Suspense fallback={null}>
+        <Settings initial={d.tab} />
+      </Suspense>
+    )
   if (d.type === 'task') return <TaskEditor dialog={d} />
   if (d.type === 'memory') return <MemoryEditor dialog={d} />
   if (d.type === 'search') return <SearchAll />

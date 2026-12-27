@@ -25,6 +25,7 @@ export class RequestError extends Error {
 }
 const tokenKey = 'oc-session'
 let auth = ''
+let previewAuth = ''
 let tabKey = ''
 export function getTabKey() {
   return !!tabKey
@@ -32,8 +33,12 @@ export function getTabKey() {
 export function setTabKey(s: string) {
   tabKey = s
 }
+export function setPreviewToken(token: string) {
+  previewAuth = token || ''
+}
 export function setAuth(token: string) {
   auth = token
+  if (!token) previewAuth = ''
   try {
     if (token) sessionStorage.setItem(tokenKey, token)
     else sessionStorage.removeItem(tokenKey)
@@ -194,9 +199,10 @@ export const revealFileOp = (path: string) =>
 export const openFileOp = (path: string) =>
   agentCommand<{ ok: boolean }>({ action: 'open_file', fileOp: { path } })
 export function withAuthQuery(url: string): string {
-  if (!url || !auth) return url
+  const scoped = previewAuth || auth
+  if (!url || !scoped) return url
   const sep = url.includes('?') ? '&' : '?'
-  return `${url}${sep}token=${encodeURIComponent(auth)}`
+  return `${url}${sep}token=${encodeURIComponent(scoped)}`
 }
 export function liveWsUrl() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'

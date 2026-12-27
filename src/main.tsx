@@ -1,19 +1,14 @@
-import { useCallback, useState } from 'react'
-import { Discussion } from './Discussion'
-import { Spaces } from './Spaces'
-import { Apps } from './Apps'
-import { Browser } from './Browser'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Context, useController } from './controller'
 import { Header, Loading } from './Layout'
 import { ProjectTree } from './ProjectTree'
 import { ChatSurface } from './Chat'
 import { Management } from './Management'
-import { AgentPages, AgentDialogs } from './Agent'
 import { Dialogs } from './Dialogs'
 import { DesktopActivityHud } from './DesktopActivityHud'
-import { VoiceBar } from './VoiceBar'
 import { Notifications } from './notifications'
+import { Spinner } from './ui'
 import 'katex/dist/katex.min.css'
 import './style.css'
 import './panels.css'
@@ -23,12 +18,29 @@ import './dock.css'
 import './conversation.css'
 import './glass.css'
 import './bento.css'
+import './studio.css'
 import { applyTheme, applyZoom, loadTheme, loadZoom } from './theme'
+
+const Discussion = lazy(() => import('./Discussion').then((m) => ({ default: m.Discussion })))
+const Spaces = lazy(() => import('./Spaces').then((m) => ({ default: m.Spaces })))
+const Apps = lazy(() => import('./Apps').then((m) => ({ default: m.Apps })))
+const Browser = lazy(() => import('./Browser').then((m) => ({ default: m.Browser })))
+const AgentPages = lazy(() => import('./Agent').then((m) => ({ default: m.AgentPages })))
+const AgentDialogs = lazy(() => import('./Agent').then((m) => ({ default: m.AgentDialogs })))
+const VoiceBar = lazy(() => import('./VoiceBar').then((m) => ({ default: m.VoiceBar })))
 
 const TREE_COLLAPSE_KEY = 'oc:tree-collapsed'
 const initialTheme = loadTheme()
 applyTheme(initialTheme.seed, initialTheme.mode, initialTheme.font)
 applyZoom(loadZoom())
+
+function RouteFallback() {
+  return (
+    <div className="page" style={{ display: 'grid', placeItems: 'center', minHeight: '240px' }}>
+      <Spinner />
+    </div>
+  )
+}
 
 function App() {
   const c = useController()
@@ -63,6 +75,12 @@ function App() {
     toggleTreeCollapsed()
   }, [wideRoute, toggleTreeCollapsed])
 
+  useEffect(() => {
+    const onToggle = () => handleToggleTree()
+    window.addEventListener('omnicore:toggle-sidebar', onToggle)
+    return () => window.removeEventListener('omnicore:toggle-sidebar', onToggle)
+  }, [handleToggleTree])
+
   return (
     <Context.Provider value={c}>
       {w.screen !== 'ready' ? (
@@ -79,27 +97,39 @@ function App() {
             />
             <section className="workspace bento-hero" key={w.scope}>
               <Header treeCollapsed={effectiveCollapsed} onToggleTree={handleToggleTree} />
-              {route === 'group' ? (
-                <Discussion key={w.room} />
-              ) : route === 'space' ? (
-                <Spaces key={w.scope} />
-              ) : route === 'chat' ? (
+              {route === 'chat' ? (
                 <ChatSurface key={w.scope} />
-              ) : route === 'job' || route === 'agent' ? (
-                <AgentPages />
-              ) : route === 'browser' ? (
-                <Browser />
-              ) : route === 'apps' ? (
-                <Apps />
               ) : (
-                <Management />
+                <Suspense fallback={<RouteFallback />}>
+                  {route === 'group' ? (
+                    <Discussion key={w.room} />
+                  ) : route === 'space' ? (
+                    <Spaces key={w.scope} />
+                  ) : route === 'job' || route === 'agent' ? (
+                    <AgentPages />
+                  ) : route === 'browser' ? (
+                    <Browser />
+                  ) : route === 'apps' ? (
+                    <Apps />
+                  ) : (
+                    <Management />
+                  )}
+                </Suspense>
               )}
             </section>
           </div>
-          <AgentDialogs />
+          {(c.ag.form || c.ag.output) && (
+            <Suspense fallback={null}>
+              <AgentDialogs />
+            </Suspense>
+          )}
           <Dialogs />
           <DesktopActivityHud />
-          {c.voiceBarOpen && <VoiceBar />}
+          {c.voiceBarOpen && (
+            <Suspense fallback={null}>
+              <VoiceBar />
+            </Suspense>
+          )}
         </div>
       )}
       <Notifications />

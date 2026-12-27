@@ -256,6 +256,8 @@ export function useController() {
     activeThinkingStep?: number | null
   } | null>(null)
   const [threadUsage, setThreadUsage] = useState<Record<string, ThreadUsageRecord>>(loadThreadUsage)
+  const [threadModels, setThreadModels] = useState<Record<string, { provider: string; model: string }>>({})
+  const threadModelsRef = useRef<Record<string, { provider: string; model: string }>>({})
   const updateThreadUsage = useCallback(
     (fn: (prev: Record<string, ThreadUsageRecord>) => Record<string, ThreadUsageRecord>) => {
       setThreadUsage((prev) => persistThreadUsage(fn(prev)))
@@ -824,6 +826,164 @@ export function useController() {
         })()
       },
     })
+  }
+  const restoreGroup = async (groupId: string, switchTo = false) => {
+    const room = w.groups.find((g) => g.id === groupId && g.data.archived)
+    if (!room) return false
+    if (w.openGroups.some((g) => g.id !== groupId && g.data.name === room.data.name)) {
+      toast('已存在同名活跃群聊「' + room.data.name + '」，请先改名后再恢复')
+      company('group', groupId)
+      return false
+    }
+    const activeMembers = room.data.members.filter((id) => w.activePeople.some((p) => p.id === id))
+    const scopedMembers =
+      room.data.kind === 'project'
+        ? activeMembers.filter(
+            (id) =>
+              (w.activePeople.find((p) => p.id === id)?.profile.projectId ?? '') ===
+              (room.data.projectId ?? ''),
+          )
+        : activeMembers
+    if (scopedMembers.length < 2) {
+      toast('原群活跃成员不足 2 位，请在编辑中调整成员后恢复')
+      company('group', groupId)
+      return false
+    }
+    const latest = w.inspect(groupId)
+    const ok = await w.rawCommit({
+      id: groupId,
+      kind: 'group',
+      scope: groupId,
+      expected: latest?.version ?? room.version,
+      data: { ...room.data, members: scopedMembers, archived: false },
+    })
+    if (ok) {
+      if (switchTo) switchDesk(groupId, true)
+      toast('已恢复群聊「' + room.data.name + '」')
+      return true
+    }
+    return false
+  }
+  const archiveGroup = (groupId: string, opts?: { onDone?: () => void }) => {
+    const room = w.groups.find((g) => g.id === groupId && !g.data.archived)
+    if (!room) return
+    if (w.status?.activeTaskThreads?.some((t) => t.groupId === groupId)) {
+      toast('该群聊仍有执行中的任务，请先停止后再归档')
+      return
+    }
+    setModal({
+      type: 'confirm',
+      title: '归档群聊「' + room.data.name + '」',
+      body: '归档后该群聊将从侧栏隐藏，讨论记录会保留在归档中心，可随时恢复或彻底删除。',
+      ok: '归档',
+      run: () => {
+        void (async () => {
+          const latest = w.inspect(groupId)
+          const base =
+            latest && latest.kind === 'group' && latest.data
+              ? (latest.data as typeof room.data)
+              : room.data
+          const ok = await w.rawCommit({
+            id: groupId,
+            kind: 'group',
+            scope: groupId,
+            expected: latest?.version ?? room.version,
+            data: { ...base, archived: true },
+          })
+          if (ok) {
+            meetingDrafts.current.delete(groupId)
+            if (w.room === groupId) {
+              w.chooseGroup('')
+              if (route === 'group') show('chat')
+              focus()
+            }
+            toast('已归档群聊「' + room.data.name + '」', () => void restoreGroup(groupId), '撤销')
+            opts?.onDone?.()
+          }
+        })()
+      },
+    })
+  }
+  const deleteArchivedGroup = (groupId: string, opts?: { returnToArchive?: boolean }) => {
+    const room = w.groups.find((g) => g.id === groupId && g.data.archived)
+    if (!room) return
+    setModal({
+      type: 'confirm',
+      danger: true,
+      title: '彻底删除已归档群聊',
+      body: '确定彻底删除群聊「' + room.data.name + '」及其全部讨论记录吗？此操作不可撤销。',
+      ok: '彻底删除',
+      onCancel: opts?.returnToArchive ? () => company('archive') : undefined,
+      run: () => {
+        void (async () => {
+          try {
+            const res = await archiveOp<{ ok: boolean; items: Stored[] }>({
+              target: 'group',
+              groupId,
+            })
+            if (Array.isArray(res.items)) w.receiveMany(res.items)
+            meetingDrafts.current.delete(groupId)
+            if (w.room === groupId) w.chooseGroup('')
+            toast('已彻底删除群聊「' + room.data.name + '」')
+            if (opts?.returnToArchive) company('archive')
+          } catch (e) {
+            toast(e instanceof Error ? e.message : '彻底删除群聊失败')
+            if (opts?.returnToArchive) company('archive')
+          }
+        })()
+      },
+    })
+  }
+  const curThreadKey = draftKey(w.scope, w.threadId)
+  const curThreadRec = w.threadId ? w.threads.find((t) => t.id === w.threadId) : undefined
+  const activeModelId =
+    threadModels[curThreadKey]?.model ||
+    curThreadRec?.data.model ||
+    profile.model ||
+    w.status?.activeModel ||
+    ''
+  const activeProviderId =
+    threadModels[curThreadKey]?.provider ||
+    curThreadRec?.data.provider ||
+    profile.provider ||
+    w.status?.activeProvider ||
+    ''
+  const switchConversationModel = async (pid: string, model: string) => {
+    const cleanPid = pid.trim()
+    const cleanModel = model.trim()
+    if (!cleanPid || !cleanModel) return false
+    const key = draftKey(w.scope, w.threadId)
+    threadModelsRef.current = { ...threadModelsRef.current, [key]: { provider: cleanPid, model: cleanModel } }
+    setThreadModels(threadModelsRef.current)
+    let ok = false
+    if (w.threadId) {
+      const rec = w.threads.find((t) => t.id === w.threadId)
+      if (rec) {
+        const latest = w.inspect(rec.id)
+        const base =
+          latest && latest.kind === 'thread' && latest.data
+            ? (latest.data as typeof rec.data)
+            : rec.data
+        ok = await w.rawCommit({
+          id: rec.id,
+          kind: 'thread',
+          scope: w.scope,
+          expected: latest?.version ?? rec.version,
+          data: { ...base, provider: cleanPid, model: cleanModel },
+        })
+      }
+    } else {
+      ok = await w.saveProfile({ provider: cleanPid, model: cleanModel })
+    }
+    if (ok) {
+      toast('已切换模型：' + cleanModel + '（保留当前对话上下文）')
+    } else {
+      const next = { ...threadModelsRef.current }
+      delete next[key]
+      threadModelsRef.current = next
+      setThreadModels(next)
+    }
+    return ok
   }
   const setExecMode = async (mode: ExecMode) => {
     const ok = await w.saveProfile({ execMode: mode, agent: mode !== 'ask' })
@@ -1583,8 +1743,9 @@ export function useController() {
       question.intro = { at: greetingNote.at, lines: greetingNote.lines }
     const owner = previous ? owners.get(previous.id) : undefined
     const turnID = owner?.id ?? 'turn_' + question.id
-    const curModelId = profile.model || w.status?.activeModel || ''
-    const curProviderId = profile.provider || w.status?.activeProvider || ''
+    const liveChoice = threadModelsRef.current[draftKey(w.scope, w.threadId)]
+    const curModelId = liveChoice?.model || activeModelId
+    const curProviderId = liveChoice?.provider || activeProviderId
     const curContextInfo = resolveProviderContextLimit(curModelId, curProviderId, w.status)
     const curContextLimit = curContextInfo.limit
     const current = workingContext(
@@ -1647,6 +1808,8 @@ export function useController() {
     const c = {
       scope: w.scope,
       threadId: w.threadId,
+      provider: curProviderId,
+      model: curModelId,
       projectInfo,
       threadsIndex: indexLines.join('\n'),
       plugins: {
@@ -1749,7 +1912,8 @@ export function useController() {
         })
       } else {
         answer.origin = 'model'
-        answer.model = modelName(profile.model || w.status?.activeModel || '')
+        answer.provider = curProviderId || undefined
+        answer.model = modelName(curModelId)
         answer.thinking = ''
         answer.thinkingSteps = []
         answer.traces = []
@@ -1761,18 +1925,42 @@ export function useController() {
         expected = owner?.version ?? w.lookup(turnID)?.version ?? ''
         if (!retry) clearSubmitted(true)
         talk()
-        setDraftReply({ question: question.id, msg: { ...answer }, activeThinkingStep: null })
+        let draftRafId = 0
+        const flushDraftNow = () => {
+          if (draftRafId) {
+            cancelAnimationFrame(draftRafId)
+            draftRafId = 0
+          }
+          setDraftReply({
+            question: question.id,
+            msg: { ...answer },
+            activeThinkingStep: curActiveThinkingStep,
+          })
+        }
+        const scheduleDraftFlush = () => {
+          if (typeof requestAnimationFrame !== 'function') {
+            flushDraftNow()
+            return
+          }
+          if (draftRafId) return
+          draftRafId = requestAnimationFrame(() => {
+            draftRafId = 0
+            if (previousScope.current !== w.scope) return
+            setDraftReply({
+              question: question.id,
+              msg: { ...answer },
+              activeThinkingStep: curActiveThinkingStep,
+            })
+          })
+        }
+        flushDraftNow()
         const upsertTrace = (item: AgentTrace) => {
           const list = answer.traces ? [...answer.traces] : []
           const idx = list.findIndex((x) => x.id === item.id)
           if (idx >= 0) list[idx] = { ...list[idx], ...item }
           else list.push(item)
           answer.traces = list
-          setDraftReply({
-            question: question.id,
-            msg: { ...answer },
-            activeThinkingStep: curActiveThinkingStep,
-          })
+          flushDraftNow()
         }
         try {
           const usageKey = draftKey(w.scope, w.threadId)
@@ -1784,7 +1972,7 @@ export function useController() {
                 if (previousScope.current !== w.scope) return
                 curActiveThinkingStep = null
                 answer.text += part
-                setDraftReply({ question: question.id, msg: { ...answer }, activeThinkingStep: null })
+                scheduleDraftFlush()
               },
               onThinking: (part, step) => {
                 if (previousScope.current !== w.scope) return
@@ -1792,11 +1980,7 @@ export function useController() {
                 answer.thinkingSteps = res.steps
                 answer.thinking = res.combined
                 curActiveThinkingStep = res.activeStep
-                setDraftReply({
-                  question: question.id,
-                  msg: { ...answer },
-                  activeThinkingStep: curActiveThinkingStep,
-                })
+                scheduleDraftFlush()
               },
               onToolCall: (tc) => {
                 if (previousScope.current !== w.scope) return
@@ -1838,6 +2022,7 @@ export function useController() {
               onPause: (p) => {
                 if (previousScope.current !== w.scope) return
                 curActiveThinkingStep = null
+                flushDraftNow()
                 setPauseRequested(false)
                 setPendingPause(p)
                 setReplyStep('已暂停 · 等待反馈')
@@ -1872,6 +2057,7 @@ export function useController() {
               onApproval: (apr) => {
                 if (previousScope.current !== w.scope) return
                 curActiveThinkingStep = null
+                flushDraftNow()
                 setReplyStep('等待确认操作')
                 if (apr.tool === 'desktop') {
                   setDesktopHud((cur) => ({
@@ -1951,6 +2137,10 @@ export function useController() {
             }
           } else answer.error = e instanceof Error ? e.message : '生成中断，请重试。'
         } finally {
+          if (draftRafId) {
+            cancelAnimationFrame(draftRafId)
+            draftRafId = 0
+          }
           setPendingApproval(null)
           setPendingPause(null)
           setPauseRequested(false)
@@ -2442,32 +2632,87 @@ export function useController() {
       }
     }
   }, [w.all, now, w.status, w.scope, prefs.notifyMode, nativeNotify, toast])
+  const globalHandlersRef = useRef<{
+    modal: Modal
+    agForm: unknown
+    agOutput: unknown
+    voiceBarOpen: boolean
+    busy: boolean
+    threadCount: number
+    tasks: () => void
+    talk: () => void
+    settings: (tab?: SettingsTab) => void
+    createThread: (title: string) => Promise<string>
+  }>({
+    modal,
+    agForm: ag.form,
+    agOutput: ag.output,
+    voiceBarOpen,
+    busy: !!draftReply,
+    threadCount: w.threads.filter((th) => th.data.status !== 'archived').length,
+    tasks,
+    talk,
+    settings,
+    createThread,
+  })
+  globalHandlersRef.current = {
+    modal,
+    agForm: ag.form,
+    agOutput: ag.output,
+    voiceBarOpen,
+    busy: !!draftReply,
+    threadCount: w.threads.filter((th) => th.data.status !== 'archived').length,
+    tasks,
+    talk,
+    settings,
+    createThread,
+  }
   useEffect(() => {
     if (w.screen !== 'ready') return
     function keyboard(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !modal && !ag.form && !ag.output) {
-        if (voiceBarOpen) {
+      const cur = globalHandlersRef.current
+      if (e.key === 'Escape' && !cur.modal && !cur.agForm && !cur.agOutput) {
+        if (cur.voiceBarOpen) {
           setVoiceBarOpen(false)
           return
         }
         setMenu('')
         setMobile(false)
       }
-      if (e.isComposing || modal || ag.form || ag.output) return
+      if (e.isComposing || cur.modal || cur.agForm || cur.agOutput) return
       if (e.metaKey || e.ctrlKey) {
-        if (e.key.toLowerCase() === 'k') {
+        const key = e.key.toLowerCase()
+        if (key === 'k') {
           e.preventDefault()
           setModal({ type: 'search' })
           setMenu('')
-        } else if (e.shiftKey && e.key.toLowerCase() === 'v') {
+        } else if (e.shiftKey && key === 'v') {
           e.preventDefault()
           setVoiceBarOpen((prev) => !prev)
           setMenu('')
+        } else if (!e.shiftKey && !e.altKey && key === 'b') {
+          e.preventDefault()
+          window.dispatchEvent(new CustomEvent('omnicore:toggle-sidebar'))
+          setMenu('')
+        } else if (!e.shiftKey && !e.altKey && key === ',') {
+          e.preventDefault()
+          cur.settings()
+          setMenu('')
+        } else if (!e.shiftKey && !e.altKey && key === 'n' && !cur.busy) {
+          const target = e.target as HTMLElement | null
+          const isEditable =
+            target &&
+            (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+          if (!isEditable) {
+            e.preventDefault()
+            setMenu('')
+            void cur.createThread('新对话 ' + (cur.threadCount + 1))
+          }
         }
       }
     }
-    const openTasks = () => tasks()
-    const wake = () => talk()
+    const openTasks = () => globalHandlersRef.current.tasks()
+    const wake = () => globalHandlersRef.current.talk()
     const closeOutside = (ev: PointerEvent) => {
       if (!(ev.target as Element)?.closest?.('[data-menu]')) setMenu('')
     }
@@ -2481,7 +2726,7 @@ export function useController() {
       window.removeEventListener('omnicore:tasks', openTasks)
       window.removeEventListener('omnicore:focus', wake)
     }
-  })
+  }, [w.screen])
   const curActiveThread = w.threadId ? w.threads.find((t) => t.id === w.threadId) : undefined
   const curTaskActiveRemote =
     !!w.threadId && !!w.status?.activeTaskThreads?.some((t) => t.threadId === w.threadId)
@@ -2591,11 +2836,9 @@ export function useController() {
     }
   }, [curIsGroupTaskThread, w.threadId, curTaskActiveRemote])
 
-  const activeModelId = profile.model || w.status?.activeModel || ''
-  const activeProviderId = profile.provider || w.status?.activeProvider || ''
   const activeContextInfo = resolveProviderContextLimit(activeModelId, activeProviderId, w.status)
   const activeAgentEnabled = (profile.execMode ?? (profile.agent ? 'auto' : 'ask')) !== 'ask'
-  const activeUsage = threadUsage[draftKey(w.scope, w.threadId)]
+  const activeUsage = threadUsage[curThreadKey]
   const contextUsage = useMemo(
     () =>
       computeContextUsage({
@@ -2661,6 +2904,12 @@ export function useController() {
     archiveAssistant,
     restoreAssistant,
     deleteArchivedAssistant,
+    archiveGroup,
+    restoreGroup,
+    deleteArchivedGroup,
+    activeProviderId,
+    activeModelId,
+    switchConversationModel,
     setExecMode,
     unreadThreads,
     expandSignal,

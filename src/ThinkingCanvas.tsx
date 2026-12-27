@@ -46,8 +46,7 @@ import {
   type ThinkingViewPref,
 } from './thinkingGraph'
 import { isUnifiedDiffText } from './traceFormat'
-import { DiffCodeView } from './ArtifactsPanel'
-import { Icon, Markdown, Spinner } from './ui'
+import { DiffCodeView, Icon, Markdown, Spinner } from './ui'
 
 const MIN_ZOOM = 0.2
 const MAX_ZOOM = 1.85

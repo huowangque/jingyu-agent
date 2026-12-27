@@ -1,5 +1,5 @@
 import { Face } from './Faces'
-import { useEffect, useRef, type ReactNode, type ButtonHTMLAttributes, type MouseEvent } from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode, type ButtonHTMLAttributes, type MouseEvent } from 'react'
 import { Check, Copy, LoaderCircle, X, type LucideIcon } from 'lucide-react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
@@ -8,6 +8,7 @@ import remarkMath from 'remark-math'
 import { useApp } from './controller'
 import { call, copyText } from './api'
 import { normalizeMathDelimiters } from './markdownMath'
+import { parseDiffLines } from './traceFormat'
 
 export function Icon({
   label,
@@ -226,7 +227,26 @@ const remarkPlugins: Options['remarkPlugins'] = [remarkMath, remarkGfm]
 const rehypePlugins: Options['rehypePlugins'] = [
   [rehypeKatex, { throwOnError: false, strict: 'ignore' }],
 ]
-export function Markdown({ text }: { text: string }) {
+export const DiffCodeView = memo(function DiffCodeView({
+  text,
+  className = '',
+}: {
+  text: string
+  className?: string
+}) {
+  const lines = useMemo(() => parseDiffLines(text), [text])
+  return (
+    <div className={'diff-code' + (className ? ' ' + className : '')} role="region" aria-label="代码差异视图">
+      {lines.map((line, i) => (
+        <div className={'diff-line ' + line.kind} key={i}>
+          {line.text || ' '}
+        </div>
+      ))}
+    </div>
+  )
+})
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
       <ReactMarkdown
@@ -239,7 +259,7 @@ export function Markdown({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   )
-}
+})
 export function Avatar({ small = false }: { small?: boolean }) {
   return <img className={'avatar' + (small ? ' small' : '')} src="/avatar.svg" alt="" />
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 import fnmatch
 import json
@@ -137,9 +138,9 @@ def _unified_diff(old: str, new: str, path_str: str) -> str:
     return diff
 
 
-async def _fs_list(args: dict[str, Any], ctx: ToolContext) -> str:
-    raw = str(args.get("path") or ctx.agent_cfg.workdirs[0])
-    target = resolve_authorized_path(raw, ctx.agent_cfg.workdirs)
+def _fs_list_sync(args: dict[str, Any], workdirs: list[str]) -> str:
+    raw = str(args.get("path") or workdirs[0])
+    target = resolve_authorized_path(raw, workdirs)
     if not target.exists():
         raise FileNotFoundError(f"Directory not found: {target}")
     if not target.is_dir():
@@ -178,8 +179,12 @@ async def _fs_list(args: dict[str, Any], ctx: ToolContext) -> str:
     return json.dumps({"root": str(target), "count": len(entries), "entries": entries}, ensure_ascii=False)
 
 
-async def _fs_read(args: dict[str, Any], ctx: ToolContext) -> str:
-    target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
+async def _fs_list(args: dict[str, Any], ctx: ToolContext) -> str:
+    return await asyncio.to_thread(_fs_list_sync, args, ctx.agent_cfg.workdirs)
+
+
+def _fs_read_sync(args: dict[str, Any], workdirs: list[str]) -> str:
+    target = resolve_authorized_path(str(args.get("path") or ""), workdirs)
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"File not found: {target}")
     content = _read_text_file(target)
@@ -201,12 +206,16 @@ async def _fs_read(args: dict[str, Any], ctx: ToolContext) -> str:
     )
 
 
-async def _fs_search(args: dict[str, Any], ctx: ToolContext) -> str:
+async def _fs_read(args: dict[str, Any], ctx: ToolContext) -> str:
+    return await asyncio.to_thread(_fs_read_sync, args, ctx.agent_cfg.workdirs)
+
+
+def _fs_search_sync(args: dict[str, Any], workdirs: list[str]) -> str:
     query = str(args.get("query") or "")
     if not query:
         raise ValueError("query is required")
-    raw = str(args.get("path") or ctx.agent_cfg.workdirs[0])
-    target = resolve_authorized_path(raw, ctx.agent_cfg.workdirs)
+    raw = str(args.get("path") or workdirs[0])
+    target = resolve_authorized_path(raw, workdirs)
     if not target.exists():
         raise FileNotFoundError(f"Path not found: {target}")
     is_regex = bool(args.get("regex", False))
@@ -247,6 +256,10 @@ async def _fs_search(args: dict[str, Any], ctx: ToolContext) -> str:
     return json.dumps({"root": str(target), "query": query, "count": len(hits), "hits": hits}, ensure_ascii=False)
 
 
+async def _fs_search(args: dict[str, Any], ctx: ToolContext) -> str:
+    return await asyncio.to_thread(_fs_search_sync, args, ctx.agent_cfg.workdirs)
+
+
 def _classify_write(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
     target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
     content = str(args.get("content") or "")
@@ -267,7 +280,7 @@ def _classify_write(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
     )
 
 
-async def _fs_write(args: dict[str, Any], ctx: ToolContext) -> str:
+def _fs_write_sync(args: dict[str, Any], ctx: ToolContext) -> str:
     target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
     content = str(args.get("content") or "")
     existed = target.exists() and target.is_file()
@@ -303,6 +316,10 @@ async def _fs_write(args: dict[str, Any], ctx: ToolContext) -> str:
     return json.dumps(out_obj, ensure_ascii=False)
 
 
+async def _fs_write(args: dict[str, Any], ctx: ToolContext) -> str:
+    return await asyncio.to_thread(_fs_write_sync, args, ctx)
+
+
 def _classify_edit(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
     target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
     if not target.exists() or not target.is_file():
@@ -325,7 +342,7 @@ def _classify_edit(args: dict[str, Any], ctx: ToolContext) -> RiskAssessment:
     )
 
 
-async def _fs_edit(args: dict[str, Any], ctx: ToolContext) -> str:
+def _fs_edit_sync(args: dict[str, Any], ctx: ToolContext) -> str:
     target = resolve_authorized_path(str(args.get("path") or ""), ctx.agent_cfg.workdirs)
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"File not found: {target}")
@@ -357,6 +374,10 @@ async def _fs_edit(args: dict[str, Any], ctx: ToolContext) -> str:
             "fs_edit",
         )
     return json.dumps(out_obj, ensure_ascii=False)
+
+
+async def _fs_edit(args: dict[str, Any], ctx: ToolContext) -> str:
+    return await asyncio.to_thread(_fs_edit_sync, args, ctx)
 
 
 def build_filesystem_tools() -> list[ToolDef]:

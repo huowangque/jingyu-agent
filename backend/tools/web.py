@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import re
 import socket
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -205,12 +206,26 @@ def _extract_readable(html: str) -> tuple[str, str]:
 
 async def _web_fetch(args: dict[str, Any], ctx: ToolContext) -> str:
     raw_url = str(args.get("url") or "").strip()
-    url = is_public_url(raw_url)
+    url = await asyncio.to_thread(is_public_url, raw_url)
     max_chars = max(1000, min(40000, int(args.get("max_chars") or 16000)))
-    async with httpx.AsyncClient(timeout=20.0, headers=HEADERS, follow_redirects=True) as client:
-        resp = await client.get(url)
-        # Re-check final redirect target against SSRF policy.
-        is_public_url(str(resp.url))
+    max_redirects = 5
+    async with httpx.AsyncClient(timeout=20.0, headers=HEADERS, follow_redirects=False) as client:
+        current_url = url
+        resp: httpx.Response | None = None
+        for _ in range(max_redirects + 1):
+            resp = await client.get(current_url)
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("location", "").strip()
+                if not loc:
+                    break
+                next_url = urljoin(str(resp.url), loc)
+                # Validate each redirect target before issuing the next request to prevent SSRF.
+                current_url = await asyncio.to_thread(is_public_url, next_url)
+                continue
+            break
+        assert resp is not None
+        if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+            raise ValueError("Too many redirects while fetching URL")
         resp.raise_for_status()
         ctype = resp.headers.get("content-type", "").lower()
         body = resp.text

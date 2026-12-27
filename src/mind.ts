@@ -166,9 +166,9 @@ const suitable = (m: Message) =>
   !m.cited &&
   m.origin !== 'guide' &&
   !m.error &&
-  !m.stopped &&
+  (!m.stopped || !!m.pausedSaved) &&
   !m.setup &&
-  !!m.text.trim() &&
+  (!!m.text.trim() || (!!m.pausedSaved && !!m.traces?.length)) &&
   !privateText.test(m.text)
 function gist(m: Message) {
   const lines = m.text
@@ -182,11 +182,22 @@ function gist(m: Message) {
     ?.filter((f) => !privateText.test(f.name))
     .map((f) => f.name)
     .join('、')
-  return clip(
+  const tools = m.traces
+    ?.filter((t) => t.status === 'done' || t.status === 'error')
+    .slice(0, 4)
+    .map((t) => {
+      const p = typeof t.args?.path === 'string' ? `(${clip(t.args.path, 36)})` : ''
+      return `${t.name}${p}`
+    })
+    .join('、')
+  const suffix =
+    (files ? ' [附件 ' + files + ']' : '') +
+    (tools ? ' [工具 ' + tools + ']' : '')
+  const maxBody = Math.max(80, (m.role === 'user' ? 320 : 260) - suffix.length)
+  return (
     (m.role === 'user' ? '用户：' : '助理：') +
-      focus.slice(0, 5).join(' ') +
-      (files ? ' [附件 ' + files + ']' : ''),
-    m.role === 'user' ? 320 : 230,
+    clip(focus.slice(0, 5).join(' '), maxBody) +
+    suffix
   )
 }
 function compress(previous: string, earlier: Message[]) {
@@ -201,6 +212,7 @@ function compress(previous: string, earlier: Message[]) {
     value:
       (i === 0 ? 40 : 0) +
       (line.startsWith('用户') ? 4 : 0) +
+      (line.includes('[工具 ') ? 6 : 0) +
       (priority.test(line) ? 8 : 0) +
       (14 * i) / lines.length,
   }))

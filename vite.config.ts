@@ -10,6 +10,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'runtime', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 20 },
+            { name: 'icons', test: /node_modules\/lucide-react\//, priority: 15 },
             {
               name: 'markdown',
               test: /node_modules\/(react-markdown|remark-|rehype-|unified|mdast-|hast-|micromark|unist-|katex)/,

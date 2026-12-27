@@ -294,6 +294,21 @@ class DiscussionManager:
             except asyncio.QueueFull:
                 pass
 
+    def has_active_group(self, group_id: str) -> bool:
+        for st in self._live_task_threads.values():
+            if st.get("groupId") == group_id:
+                return True
+        active_rids = {
+            rid for rid, task in self._active.items() if not task.done()
+        } | {
+            rid for rid, task in self._round_exec_tasks.items() if not task.done()
+        }
+        for rid in active_rids:
+            rec = self.store.get_record(rid)
+            if rec and (rec.get("scope") or "") == group_id:
+                return True
+        return False
+
     def list_active_task_threads(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for st in self._live_task_threads.values():
@@ -376,6 +391,8 @@ class DiscussionManager:
         if not grec or grec["kind"] != "group" or not isinstance(grec.get("data"), dict):
             raise ValueError("讨论群不存在")
         group = grec["data"]
+        if group.get("archived"):
+            raise ValueError("该讨论群已归档，请先恢复后再发起讨论")
         members = list(group.get("members") or [])
         if len(members) < 2:
             raise ValueError("讨论群至少需要 2 位成员")
